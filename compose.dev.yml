@@ -1,6 +1,7 @@
 # Throwaway Postgres + Redis for local development and e2e runs; never used by the production stack.
 #   docker compose -f compose.dev.yml up -d
 #   docker compose -f compose.dev.yml down -v
+# Add `--profile voice` for a media server to develop and test voice channels with (docs/voice.md).
 name: harmony-dev
 
 services:
@@ -30,3 +31,26 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+
+  # Keys and ports for development only. VOICE_ADDRESS is where the browser reaches this machine's
+  # Docker: 127.0.0.1, or the address of the WSL network when Docker runs inside WSL.
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    profiles: [voice]
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          udp_port: 17882
+          tcp_port: 0
+          use_external_ip: false
+          node_ip: ${VOICE_ADDRESS:-127.0.0.1}
+        room:
+          auto_create: false
+        keys:
+          harmony: development-only-development-only
+        logging:
+          level: warn
+    ports:
+      - '127.0.0.1:17880:7880'
+      - '${VOICE_ADDRESS:-127.0.0.1}:17882:17882/udp'

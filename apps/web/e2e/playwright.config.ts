@@ -3,6 +3,8 @@ import { defineConfig } from '@playwright/test';
 const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:15173';
 const webPort = new URL(baseURL).port || '15173';
 const apiPort = process.env['E2E_API_PORT'] ?? '18080';
+/** The voice specs need the media server from compose.dev.yml; without it they are skipped. */
+const livekit = process.env['E2E_LIVEKIT_URL'];
 const screenshots = process.env['E2E_SCREENSHOTS'] === '1';
 
 const iPhone =
@@ -38,6 +40,7 @@ export default defineConfig({
             'webhook-templates.spec.ts',
             'presence.spec.ts',
             'bot-channels.spec.ts',
+            'voice.spec.ts',
           ],
           use: { viewport: { width: 1280, height: 800 } },
         },
@@ -50,6 +53,7 @@ export default defineConfig({
             'directory.mobile.spec.ts',
             'webhook-templates.mobile.spec.ts',
             'bot-channels.mobile.spec.ts',
+            'voice.mobile.spec.ts',
           ],
           use: {
             viewport: { width: 390, height: 844 },
@@ -88,13 +92,23 @@ export default defineConfig({
             // The bot-channels spec watches a schedule fire every couple of seconds.
             SCHEDULER_TICK_MS: '500',
             SCHEDULE_MIN_EVERY_SECONDS: '1',
+            ...(livekit && {
+              VOICE: 'voice',
+              LIVEKIT_URL: livekit,
+              LIVEKIT_API_SECRET: 'development-only-development-only',
+              // The media server's webhooks may not reach this machine; look often instead.
+              VOICE_SWEEP_MS: '500',
+            }),
           },
         },
         {
           command: `pnpm --filter @harmony/web exec vite --port ${webPort} --host 127.0.0.1 --strictPort`,
           url: `http://127.0.0.1:${webPort}`,
           reuseExistingServer: true,
-          env: { VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
+          env: {
+            VITE_API_TARGET: `http://127.0.0.1:${apiPort}`,
+            ...(livekit && { VITE_LIVEKIT_TARGET: livekit }),
+          },
         },
       ],
 });
