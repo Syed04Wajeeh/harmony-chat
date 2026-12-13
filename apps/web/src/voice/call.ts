@@ -13,9 +13,10 @@ import {
   UNREACHABLE,
   UNSUPPORTED,
 } from './messages.js';
-import { usePrefs, volumeOf } from './prefs.js';
+import { streamKey, usePrefs, volumeOf } from './prefs.js';
 import { listenForPushKey } from './pushToTalk.js';
 import { chime } from './sounds.js';
+import { useVideo, VideoControl } from './video.js';
 
 const RETRY_DELAYS_MS = [500, 2000, 4000, 8000, 15_000];
 /**
@@ -47,6 +48,9 @@ export class CallController {
   private mutedBefore = false;
   private wakeLock: WakeLockSentinel | null = null;
   private off: (() => void)[] = [];
+  readonly video = new VideoControl(() => {
+    if (this.inCall()) void this.report();
+  });
 
   constructor(private readonly deps: CallDeps) {}
 
@@ -69,6 +73,9 @@ export class CallController {
                 ? 'Join again'
                 : undefined,
           );
+          return;
+        case 'voice.video_stopped':
+          if (frame.session === this.deps.session) this.video.moderated();
           return;
         case 'voice.move':
           if (frame.session !== this.deps.session || !this.inCall()) return;
@@ -96,6 +103,7 @@ export class CallController {
       }),
       () => document.removeEventListener('visibilitychange', onVisible),
       listenForPushKey((talking) => this.talk(talking)),
+      this.video.start(),
     ];
   }
 
@@ -129,6 +137,8 @@ export class CallController {
     }
     if (ask !== this.asked) return;
     const turn = ++this.turn;
+    // The camera and the screen were meant for the people in the old channel.
+    this.video.reset();
     this.show({ channelId, state: 'connecting' });
     useVoice.setState({ speaking: new Set() });
     try {
@@ -140,6 +150,14 @@ export class CallController {
       return;
     }
     if (turn === this.turn) void chime('join');
+  }
+
+  /** Opens someone's shared screen, joining their channel first when that is needed. */
+  async watch(channelId: string, userId: string): Promise<void> {
+    await this.join(channelId);
+    if (useVoice.getState().call?.channelId === channelId && this.inCall()) {
+      this.video.watch(userId);
+    }
   }
 
   /** The person hangs up, or puts an ended call's message away. */
@@ -210,7 +228,12 @@ export class CallController {
   private async report(): Promise<void> {
     const { muted, deafened, micProblem: problem } = useVoice.getState();
     await api
-      .updateVoiceSelf({ session: this.deps.session, muted: muted || problem !== null, deafened })
+      .updateVoiceSelf({
+        session: this.deps.session,
+        muted: muted || problem !== null,
+        deafened,
+        watching: [...useVideo.getState().watching],
+      })
       .catch(() => undefined);
   }
 
@@ -226,7 +249,8 @@ export class CallController {
     this.engine?.setListening({
       deafened,
       outputId: prefs.outputId,
-      volume: (userId) => volumeOf(usePrefs.getState(), userId),
+      volume: (userId, ofScreen) =>
+        volumeOf(usePrefs.getState(), ofScreen ? streamKey(userId) : userId),
     });
     if (!problem) {
       this.engine?.setMic({
@@ -274,13 +298,22 @@ export class CallController {
       joined: () => {
         if (current() && useVoice.getState().call?.state === 'connected') void chime('join');
       },
-      left: () => {
-        if (current() && useVoice.getState().call?.state === 'connected') void chime('leave');
-      },
-      canSpeak: (canSpeak) => {
+      left: (userId) => {
         if (!current()) return;
-        useVoice.setState({ canSpeak });
+        this.video.left(userId);
+        if (useVoice.getState().call?.state === 'connected') void chime('leave');
+      },
+      rights: (rights) => {
+        if (!current()) return;
+        useVoice.setState({ canSpeak: rights.canSpeak });
+        this.video.rights(rights);
         this.apply();
+      },
+      videos: (videos) => {
+        if (current()) this.video.received(videos);
+      },
+      videoCut: (source) => {
+        if (current()) this.video.cut(source);
       },
       needsTap: (needsTap) => {
         if (turn === this.turn) useVoice.setState({ needsTap });
@@ -306,6 +339,7 @@ export class CallController {
     this.lostAt = null;
     useVoice.setState({ canSpeak: pass.canSpeak, micProblem: null });
     this.show({ channelId: pass.channelId, state: 'connected' });
+    this.video.connected(engine, pass);
     // Someone can mute themselves while the connection is being made, so tell the others too.
     this.changed();
   }
@@ -317,6 +351,7 @@ export class CallController {
   /** The connection ended and nobody here asked for it. */
   private async dropped(turn: number, channelId: string, reason: DropReason): Promise<void> {
     this.engine = null;
+    this.video.disconnected();
     this.lostAt ??= Date.now();
     useVoice.setState({ speaking: new Set() });
     if (reason === 'replaced') {
@@ -360,6 +395,7 @@ export class CallController {
     const engine = this.engine;
     this.engine = null;
     this.lostAt = null;
+    this.video.reset();
     void engine?.close();
     useVoice.setState({
       ...IDLE_CALL,
@@ -379,6 +415,7 @@ export class CallController {
     const engine = this.engine;
     this.engine = null;
     this.lostAt = null;
+    this.video.reset();
     useVoice.setState(IDLE_CALL);
     void this.stayAwake();
     await engine?.close();
