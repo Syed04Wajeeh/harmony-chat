@@ -24,7 +24,7 @@ test('a preset is applied, persisted across reloads and reaches a second session
 
   await page.goto('/settings/user/themes');
   await page.getByRole('button', { name: 'Use Midnight' }).click();
-  await expect(page.getByRole('button', { name: 'Using Midnight' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'In use: Midnight' })).toBeVisible();
   await expect.poll(() => rootVar(page, '--color-bg-canvas')).toBe('#0a0e17');
 
   // The second browser context receives settings.updated and repaints without a reload.
@@ -32,7 +32,7 @@ test('a preset is applied, persisted across reloads and reaches a second session
   await expect(other.locator('html')).toHaveAttribute('data-theme', 'dark');
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Using Midnight' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'In use: Midnight' })).toBeVisible();
   expect(await rootVar(page, '--color-bg-canvas')).toBe('#0a0e17');
 
   const [third, fresh] = await sign(browser, login);
@@ -75,7 +75,7 @@ test('a theme is made in three choices, shown live, saved, reopened and shared',
   await page.getByRole('button', { name: 'Black', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.goto('/settings/user/themes');
-  await expect(page.getByRole('button', { name: 'Using Grape' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'In use: Grape' })).toBeVisible();
   expect(await rootVar(page, '--color-bg-canvas')).toBe(violet);
 
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
@@ -111,7 +111,7 @@ test('the theme editor warns about a bad combination and auto-fixes it', async (
   await page.getByRole('button', { name: 'Save and use' }).click();
   await expect(page).toHaveURL(/\/settings\/user\/themes\/[0-9a-f-]{36}$/);
   await page.goto('/settings/user/themes');
-  await expect(page.getByRole('button', { name: 'Using Night owl' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'In use: Night owl' })).toBeVisible();
   await context.close();
 });
 

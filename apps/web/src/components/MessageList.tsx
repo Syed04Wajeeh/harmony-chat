@@ -165,24 +165,18 @@ export function MessageList({
             switch (item.kind) {
               case 'day':
                 return (
-                  <li
-                    key={item.key}
-                    className="day-separator"
-                    role="separator"
-                    aria-label={item.label}
-                  >
-                    <span>{item.label}</span>
+                  <li key={item.key} className="day-separator">
+                    <span role="separator" aria-label={item.label}>
+                      {item.label}
+                    </span>
                   </li>
                 );
               case 'unread':
                 return (
-                  <li
-                    key={item.key}
-                    className="unread-divider"
-                    role="separator"
-                    aria-label="New messages"
-                  >
-                    <span>New</span>
+                  <li key={item.key} className="unread-divider">
+                    <span role="separator" aria-label="New messages">
+                      New
+                    </span>
                   </li>
                 );
               case 'message':

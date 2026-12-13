@@ -85,7 +85,9 @@ function MembersButton({ channel, desktop }: { channel: ChannelSummary; desktop:
   return (
     <button
       className="icon-button members-button"
-      aria-label="Member list"
+      aria-label={
+        online.length > 0 ? `Member list, ${String(online.length)} online` : 'Member list'
+      }
       aria-pressed={shown}
       title={shown ? 'Hide members' : 'Show members'}
       onClick={() =>

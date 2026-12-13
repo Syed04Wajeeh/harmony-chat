@@ -338,11 +338,12 @@ function Gallery<T extends string>({
             key={id ?? 'none'}
             type="button"
             className="look-tile"
-            aria-label={id === null ? 'None' : names[id]}
             aria-pressed={value === id}
             onClick={() => onPick(id)}
           >
-            <span className="look-tile-art">{render(id)}</span>
+            <span className="look-tile-art" aria-hidden="true">
+              {render(id)}
+            </span>
             <span>{id === null ? 'None' : names[id]}</span>
           </button>
         ))}

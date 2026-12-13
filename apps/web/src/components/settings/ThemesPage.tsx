@@ -46,7 +46,7 @@ function ThemeCard({
             type="button"
             className={selected ? 'button' : 'button button-primary'}
             aria-pressed={selected}
-            aria-label={`${selected ? 'Using' : 'Use'} ${theme.name}`}
+            aria-label={`${selected ? 'In use:' : 'Use'} ${theme.name}`}
             onClick={onApply}
           >
             {selected ? 'In use' : 'Use'}

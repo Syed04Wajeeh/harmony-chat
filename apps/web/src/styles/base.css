@@ -442,6 +442,11 @@ button:disabled {
   user-select: none;
 }
 
+/* Drawn rather than written: the name is always beside it, and nobody should hear it spelled out. */
+.avatar-fallback::before {
+  content: attr(data-initials);
+}
+
 .tone-0 {
   background: var(--color-tone-0);
 }
