@@ -19,11 +19,16 @@ export const ACTION_PENDING_MS = 20_000;
 interface PanelsState {
   /** Panels per channel, in display order. Absent until the channel's panels were fetched. */
   byChannel: Record<string, readonly Panel[]>;
+  /** Bots per channel whose buttons only work while they are connected. */
+  gatewayBots: Record<string, readonly string[]>;
+  /** What is unfolded: a panel's details by its id, a channel's pinned strip as `pins:<id>`. */
+  open: Record<string, boolean>;
   /** Buttons waiting for the bot: `<source id>:<button id>` -> the click's nonce. */
   pending: Record<string, string>;
 
   /** Replaces a channel's list with a fetched one, keeping any newer version received live. */
-  setPanels(channelId: string, panels: readonly Panel[]): void;
+  setPanels(channelId: string, panels: readonly Panel[], gatewayBotIds?: readonly string[]): void;
+  setOpen(id: string, open: boolean): void;
   receive(frame: Extract<ServerFrame, { type: 'panel.updated' | 'panel.deleted' }>): void;
   forget(channelId: string): void;
   startAction(key: string, nonce: string): void;
@@ -33,9 +38,13 @@ interface PanelsState {
 
 export const usePanels = create<PanelsState>()((set) => ({
   byChannel: {},
+  gatewayBots: {},
+  open: {},
   pending: {},
 
-  setPanels: (channelId, panels) =>
+  setOpen: (id, open) => set((state) => ({ open: { ...state.open, [id]: open } })),
+
+  setPanels: (channelId, panels, gatewayBotIds = []) =>
     set((state) => {
       const known = state.byChannel[channelId] ?? [];
       let next: readonly Panel[] = [...panels].sort(byPosition);
@@ -50,7 +59,10 @@ export const usePanels = create<PanelsState>()((set) => ({
           );
         }
       }
-      return { byChannel: { ...state.byChannel, [channelId]: next } };
+      return {
+        byChannel: { ...state.byChannel, [channelId]: next },
+        gatewayBots: { ...state.gatewayBots, [channelId]: gatewayBotIds },
+      };
     }),
 
   receive: (frame) =>
@@ -100,7 +112,8 @@ export async function loadPanels(channelId: string): Promise<void> {
   if (inflight.has(channelId)) return;
   inflight.add(channelId);
   try {
-    usePanels.getState().setPanels(channelId, await api.panels(channelId));
+    const { panels, gatewayBotIds } = await api.panels(channelId);
+    usePanels.getState().setPanels(channelId, panels, gatewayBotIds);
   } catch {
     // The next frame or reconnect fills it in.
   } finally {

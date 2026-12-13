@@ -1,14 +1,32 @@
-import { useEffect, useState } from 'react';
+import type { Panel } from '@harmony/shared';
+import { useEffect } from 'react';
+import { agentOf } from '../../lib/agents.js';
+import { useNow } from '../../hooks/useNow.js';
+import { isStale, panelHeadline } from '../../lib/panels.js';
 import { loadPanels, panelsOf, usePanels } from '../../store/panels.js';
-import { ChevronDownIcon, PinIcon } from '../Icons.js';
+import { ChevronDownIcon } from '../Icons.js';
 import { PanelCard } from './PanelCard.js';
 
 const NONE: never[] = [];
 
-/** Panels pinned in a text channel, in a strip above the messages that can be folded away. */
+function Summary({ panel, now }: { panel: Panel; now: number }) {
+  const agent = agentOf(panel);
+  const headline = agent ? null : panelHeadline(panel.view);
+  const stale = isStale(panel, now);
+  const text = stale ? 'out of date' : (agent?.headline ?? headline?.text);
+  return (
+    <span className="pinned-summary" data-tone={stale ? 'neutral' : (headline?.tone ?? 'neutral')}>
+      <strong>{panel.view.title ?? panel.key}</strong>
+      {text && <span>{text}</span>}
+    </span>
+  );
+}
+
+/** Panels pinned in a text channel: one line above the messages that opens into the cards. */
 export function PinnedPanels({ channelId }: { channelId: string }) {
   const panels = usePanels(panelsOf(channelId));
-  const [open, setOpen] = useState(true);
+  const open = usePanels((state) => state.open[`pins:${channelId}`] ?? false);
+  const now = useNow(30_000);
   useEffect(() => {
     void loadPanels(channelId);
   }, [channelId]);
@@ -21,15 +39,12 @@ export function PinnedPanels({ channelId }: { channelId: string }) {
         type="button"
         className="pinned-panels-toggle"
         aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => usePanels.getState().setOpen(`pins:${channelId}`, !open)}
       >
-        <PinIcon width={16} height={16} />
-        <span>
-          {open
-            ? pinned.length === 1
-              ? 'Pinned panel'
-              : `${String(pinned.length)} pinned panels`
-            : pinned.map((panel) => panel.view.title ?? panel.key).join(', ')}
+        <span className="pinned-summaries">
+          {pinned.map((panel) => (
+            <Summary key={panel.id} panel={panel} now={now} />
+          ))}
         </span>
         <ChevronDownIcon width={16} height={16} className="pinned-panels-chevron" />
       </button>

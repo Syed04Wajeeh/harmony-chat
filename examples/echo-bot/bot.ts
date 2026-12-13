@@ -56,6 +56,8 @@ let restarts = 0;
 
 const hostView = (history: { x: string; cpu: number; memory: number }[]): PanelView => ({
   title: 'Demo host',
+  // Harmony shows the panel as out of date when several of these pass without a change.
+  refreshSeconds: Math.min(86_400, Math.max(5, Math.ceil(PANEL_INTERVAL_MS / 1000))),
   blocks: [
     {
       type: 'stat',

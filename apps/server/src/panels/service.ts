@@ -176,7 +176,10 @@ export class PanelService {
     await this.announceDeleted(row.channel_id, row.id);
   }
 
-  async list(actor: Actor, channelId: string): Promise<Panel[]> {
+  async list(
+    actor: Actor,
+    channelId: string,
+  ): Promise<{ panels: Panel[]; gatewayBotIds: string[] }> {
     await this.channels.requireMember(channelId, actor.id);
     const rows = await this.db
       .selectFrom('panels')
@@ -185,7 +188,18 @@ export class PanelService {
       .orderBy('position')
       .orderBy('id')
       .execute();
-    return rows.map(toPanel);
+    const botIds = [...new Set(rows.map((row) => row.bot_id))];
+    const gateway =
+      botIds.length === 0
+        ? []
+        : await this.db
+            .selectFrom('bots')
+            .select('user_id')
+            .where('user_id', 'in', botIds)
+            .where('interactions_url', 'is', null)
+            .where(sql<boolean>`'commands' = any(scopes)`)
+            .execute();
+    return { panels: rows.map(toPanel), gatewayBotIds: gateway.map((row) => row.user_id) };
   }
 
   /** The panel with its channel, for checks made on behalf of a user clicking a button. */
@@ -203,7 +217,8 @@ export class PanelService {
     await this.requireManage(actor, panelId);
     const row = await this.db
       .updateTable('panels')
-      .set({ pinned, version: sql`version + 1`, updated_at: new Date() })
+      // Not `updated_at`: that is how old the bot's data is.
+      .set({ pinned, version: sql`version + 1` })
       .where('id', '=', panelId)
       .returningAll()
       .executeTakeFirst();

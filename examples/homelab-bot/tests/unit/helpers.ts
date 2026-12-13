@@ -238,7 +238,6 @@ export function harness(
         Promise.resolve(grants.get(userId)?.includes(permission) ?? false),
     },
     log: (line) => logs.push(line),
-    now: () => new Date('2026-10-29T14:05:09Z'),
     cooldown,
   });
 

@@ -108,6 +108,8 @@ Built: all of the above. The Connect button gives one line to paste; every compu
 
 Work: compact panel layout with one clear headline per panel, details on demand, better tables and charts on phones, and clear "stale" and "bot offline" states. Creating a bot becomes a short flow: name it, choose what it may do in plain words, choose where it lives, copy the key. URLs, secrets and delivery logs move to a Developer section.
 
+Done (`step-5-bots`).
+
 **You check:** create a bot and get a panel on screen without opening the docs.
 
 ## Step 6: Themes

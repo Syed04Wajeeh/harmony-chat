@@ -7,6 +7,7 @@ import type { LocalInteraction } from '../../store/interactions.js';
 import { appStore, useApp } from '../../store/store.js';
 import { AgentBoard } from '../agents/AgentBoard.js';
 import { ConnectAgentDialog } from '../agents/ConnectAgentDialog.js';
+import { CreateBotDialog } from '../bots/CreateBotDialog.js';
 import { ChannelHeader } from '../ChannelHeader.js';
 import { MessageContext, type MessageHandlers } from '../chat-context.js';
 import { DashboardIcon, PlusIcon } from '../Icons.js';
@@ -25,7 +26,7 @@ export function DashboardView({ channelId }: { channelId: string }) {
   const meId = useApp((state) => state.me?.id ?? '');
   const nameOf = useNameOf();
   const [connecting, setConnecting] = useState(false);
-  // Connecting a computer adds a bot to the server.
+  const [making, setMaking] = useState(false);
   const canConnect = useGuildAccess(channel?.guildId ?? '').has('manage_guild');
   const agents = panels?.filter(agentOf) ?? [];
   const others = panels?.filter((panel) => !agentOf(panel)) ?? [];
@@ -62,10 +63,16 @@ export function DashboardView({ channelId }: { channelId: string }) {
   );
 
   if (!channel) return null;
-  const connect = canConnect && (
-    <button type="button" className="button" onClick={() => setConnecting(true)}>
-      <PlusIcon width={18} height={18} /> Connect Claude Code
-    </button>
+  // Both add a bot to the server.
+  const add = canConnect && (
+    <div className="agent-toolbar">
+      <button type="button" className="button" onClick={() => setMaking(true)}>
+        <PlusIcon width={18} height={18} /> New bot
+      </button>
+      <button type="button" className="button" onClick={() => setConnecting(true)}>
+        <PlusIcon width={18} height={18} /> Connect Claude Code
+      </button>
+    </div>
   );
   return (
     <MessageContext.Provider value={handlers}>
@@ -85,16 +92,11 @@ export function DashboardView({ channelId }: { channelId: string }) {
                 Bots can show charts, numbers and buttons here. Claude Code can show what it is
                 working on and ask you before it does something.
               </p>
-              {connect}
+              {add}
             </div>
           ) : (
             <>
-              {agents.length > 0 && (
-                <>
-                  {connect && <div className="agent-toolbar">{connect}</div>}
-                  <AgentBoard channelId={channelId} panels={agents} />
-                </>
-              )}
+              {agents.length > 0 && <AgentBoard channelId={channelId} panels={agents} />}
               {others.length > 0 && (
                 <div className="dashboard-panels">
                   {others.map((panel) => (
@@ -102,6 +104,7 @@ export function DashboardView({ channelId }: { channelId: string }) {
                   ))}
                 </div>
               )}
+              {add}
             </>
           )}
           {interactions.length > 0 && (
@@ -112,6 +115,7 @@ export function DashboardView({ channelId }: { channelId: string }) {
             </ul>
           )}
         </div>
+        <CreateBotDialog channel={channel} open={making} onOpenChange={setMaking} />
         <ConnectAgentDialog channel={channel} open={connecting} onOpenChange={setConnecting} />
       </section>
     </MessageContext.Provider>

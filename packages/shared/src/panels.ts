@@ -37,6 +37,8 @@ const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
 
 const base = {
   id: PanelSlug.optional(),
+  /** True keeps the block behind "Show details", false always shows it; clients decide otherwise. */
+  details: z.boolean().optional(),
   span: z.union([z.literal(1), z.literal(2), z.literal('full')]).optional(),
 };
 
@@ -225,9 +227,19 @@ export function viewButtons(view: { blocks: Block[] }): (Button | TextButton)[] 
   return view.blocks.flatMap(buttonsOf);
 }
 
+export const PanelHeadline = z.object({
+  text: z.string().min(1).max(120),
+  tone: Tone.optional(),
+});
+export type PanelHeadline = z.infer<typeof PanelHeadline>;
+
 export const PanelView = z
   .object({
     title: z.string().min(1).max(PANEL_LIMITS.title).optional(),
+    /** The one line people read first. Left out, clients work it out from the blocks. */
+    headline: PanelHeadline.optional(),
+    /** How often the bot rewrites the panel; one that misses several turns is shown as stale. */
+    refreshSeconds: z.number().int().min(5).max(604_800).optional(),
     blocks: z.array(Block).min(1).max(PANEL_LIMITS.blocks),
   })
   .superRefine((view, ctx) => {
@@ -267,7 +279,11 @@ export const AppendPointsBody = z.object({
 });
 export type AppendPointsBody = z.infer<typeof AppendPointsBody>;
 export const UpdatePanelBody = z.object({ pinned: z.boolean() });
-export const ListPanelsResponse = z.object({ panels: z.array(Panel) });
+export const ListPanelsResponse = z.object({
+  panels: z.array(Panel),
+  /** Bots among them whose buttons only work while they are connected. */
+  gatewayBotIds: z.array(Id),
+});
 
 /**
  * Appends points to a chart's series (creating the series if the chart has room), keeps the

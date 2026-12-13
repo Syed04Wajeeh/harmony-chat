@@ -63,6 +63,33 @@ describe('panels', () => {
     return { owner, alice, outsider, guildId, channelId, bot, botId: made.bot.id, put, made };
   }
 
+  it('names the bots whose buttons need them to be connected', async () => {
+    const w = await world();
+    const list = async () =>
+      (await api(target, w.owner)(`/api/channels/${w.channelId}/panels`)).body as {
+        panels: Panel[];
+        gatewayBotIds: string[];
+      };
+    await w.put('host', { view: view() });
+    expect(await list()).toMatchObject({ panels: [{ key: 'host' }], gatewayBotIds: [] });
+    const update = (body: object) =>
+      api(target, w.owner)(`/api/bots/${w.botId}`, { method: 'PATCH', body });
+    await update({ scopes: ['panels.write', 'commands'] });
+    expect((await list()).gatewayBotIds).toEqual([w.botId]);
+  });
+
+  it('keeps a headline, a refresh interval and which blocks are details', async () => {
+    const w = await world();
+    const full = {
+      title: 'Host',
+      headline: { text: 'All good', tone: 'good' },
+      refreshSeconds: 60,
+      blocks: [{ ...stat(1), details: true }],
+    };
+    expect(((await w.put('host', { view: full })).body as Panel).view).toEqual(full);
+    expect((await w.put('host', { view: { ...full, refreshSeconds: 1 } })).status).toBe(400);
+  });
+
   it('creates a panel, then replaces it and bumps the version', async () => {
     const w = await world();
     const first = await w.put('host', { view: view(1) });
@@ -288,6 +315,8 @@ describe('panels', () => {
       expect(pinned.status).toBe(200);
       expect((pinned.body as Panel).pinned).toBe(true);
       expect((pinned.body as Panel).version).toBe(2);
+      // Pinning is not news from the bot: the data is as old as before.
+      expect((pinned.body as Panel).updatedAt).toBe(created.updatedAt);
       expect(
         (await api(target, w.owner)(`/api/panels/${created.id}`, { method: 'DELETE' })).status,
       ).toBe(204);

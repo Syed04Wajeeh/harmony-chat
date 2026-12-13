@@ -48,18 +48,26 @@ test('a bot made in the UI answers slash commands through the echo example', asy
   // Create the bot and keep the credentials that are shown once.
   await page.getByRole('link', { name: 'User settings' }).click();
   await page.getByRole('link', { name: 'My bots' }).click();
-  await page.getByRole('button', { name: 'Create bot' }).click();
+  await page.getByRole('button', { name: 'New bot' }).click();
   await page.getByLabel('Bot name').fill(`Echo ${run}`);
-  await page.getByRole('button', { name: 'Create bot' }).last().click();
-  await expect(page.getByText("You won't see this again").first()).toBeVisible();
-  const token = await page.getByLabel('Bot token').inputValue();
-  const secret = await page.getByLabel('Signing secret').inputValue();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByLabel('Server', { exact: true }).selectOption({ label: 'Nowhere yet' });
+  await page.getByRole('button', { name: 'Create bot' }).click();
+  await expect(page.getByText("You won't see this again")).toBeVisible();
+  const token = await page.getByLabel('Bot key').inputValue();
   expect(token).toMatch(/^hb_\d+_/);
-  await page.getByRole('button', { name: /I have saved these/ }).click();
+  await page.getByRole('link', { name: 'Bot settings' }).click();
   await expect(page.getByRole('heading', { level: 1, name: `Echo ${run}` })).toBeVisible();
 
   // A URL pointing at a private address is refused with a readable message.
-  await page.getByRole('checkbox', { name: /Slash commands/ }).check();
+  await page.getByRole('checkbox', { name: /Answer commands/ }).check();
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Bot saved')).toBeVisible();
+  await page.getByRole('button', { name: /^Developer/ }).click();
+  await page.getByRole('button', { name: 'New secret' }).click();
+  await page.getByRole('button', { name: 'Make a new secret' }).click();
+  const secret = await page.getByRole('textbox', { name: 'Signing secret' }).inputValue();
+  await page.getByRole('button', { name: /I have saved it/ }).click();
   await page
     .getByRole('textbox', { name: 'Interactions URL' })
     .fill('http://10.1.2.3/interactions');
@@ -71,7 +79,7 @@ test('a bot made in the UI answers slash commands through the echo example', asy
     .getByRole('textbox', { name: 'Interactions URL' })
     .fill(`http://127.0.0.1:${String(port)}/interactions`);
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('Bot saved')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
 
   // Add it to the server.
   await page.keyboard.press('Escape');

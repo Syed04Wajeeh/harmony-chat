@@ -20,6 +20,10 @@ Back up Postgres first: the migrations run on start and only move forward.
 
 ### Changed
 
+- **Making a bot takes a minute.** Name it, choose what it may do in plain words, choose where it starts and copy its key. One press puts a test panel on screen, and there is a ready sample for Windows, Mac and Linux, JavaScript and Python, or a text to give an AI assistant. It starts from a dashboard channel, My bots or a server's Bots page. Web addresses, the signing secret, events and the delivery log are under Developer on the bot's page.
+- **Bot panels say what matters first.** Every panel has one line at the top, such as "Backups: last run 26 hours ago", then its numbers and buttons; long lists and tables wait behind Show details. Dashboards use two columns when there is room. On phones a wide table is a list of small blocks instead of something to scroll sideways, and charts show their latest values. Bots can set the line, what is a detail and how often they write (`headline`, `details`, `refreshSeconds`).
+- **You can see when a bot stopped.** A panel says when its data is out of date, or when its bot is offline and its buttons do not work.
+- **Pinned panels are one line.** It shows what they say, and a press opens them.
 - **A calmer look.** Servers, channels and messages have more room and larger text, the message column stays a comfortable width on wide screens, and lines and boxes that only separated things are gone. Compact spacing under User settings, Text and layout, brings back the denser lists, and Flat panels use the full width.
 - **The member list starts closed.** The button in the channel header shows who is online and opens it, and each browser remembers how you left it. If you saved your chat settings before, your list still starts open. The list also shows what people set as their status.
 - **More room on phones.** Files are in the plus menu next to polls, a long channel name no longer breaks the message box onto two lines, and tapping the channel name opens its settings.

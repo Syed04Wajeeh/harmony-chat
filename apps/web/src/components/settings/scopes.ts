@@ -1,35 +1,42 @@
 import type { BotScope, EventType } from '@harmony/shared';
 
-export const SCOPE_INFO: Record<BotScope, { label: string; description: string }> = {
-  'messages.read': {
-    label: 'Read messages',
-    description: 'Read history, search and pins, and subscribe to live messages.',
+/** What a bot may do, in the order people care about. `events` is for developers and sits there. */
+export const ABILITIES = [
+  'panels.write',
+  'messages.write',
+  'messages.read',
+  'reactions.write',
+  'channels.read',
+  'commands',
+] as const satisfies readonly BotScope[];
+
+export const ABILITY_INFO: Record<
+  (typeof ABILITIES)[number],
+  { label: string; description: string }
+> = {
+  'panels.write': {
+    label: 'Show panels',
+    description: 'Numbers, charts and lists that stay in a channel and update themselves.',
   },
   'messages.write': {
     label: 'Send messages',
-    description: 'Send, edit, delete and pin messages, and show typing.',
+    description: 'Post in channels, and change or delete its own messages.',
+  },
+  'messages.read': {
+    label: 'Read messages',
+    description: 'See what people write in the channels it is in.',
   },
   'reactions.write': {
     label: 'Add reactions',
-    description: 'Add and remove reactions on messages.',
+    description: 'React to messages.',
   },
   'channels.read': {
-    label: 'Read channels and members',
-    description: 'List servers, channels, members and presence.',
+    label: 'See channels and members',
+    description: 'Know which channels exist, who is in them and who is online.',
   },
   commands: {
-    label: 'Slash commands',
-    description: 'Register commands and answer them. Required for an interactions URL.',
-  },
-  'panels.write': {
-    label: 'Panels',
-    description:
-      'Publish dashboards: panels of charts, stats and tables in channels. Buttons on them also need an interactions URL.',
-  },
-  events: {
-    label: 'Events',
-    description:
-      'Receive signed events at an events URL. Message and reaction events also need "Read messages".',
+    label: 'Answer commands and buttons',
+    description: 'Add commands people type after "/", and react when someone presses its buttons.',
   },
 };
 

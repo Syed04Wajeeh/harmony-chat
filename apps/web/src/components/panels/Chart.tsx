@@ -16,8 +16,9 @@ import {
   yDomain,
 } from '../../lib/chart.js';
 
-const HEIGHT = 200;
-const MARGIN = { top: 10, right: 14, bottom: 26, left: 44 };
+const MARGIN = { top: 10, right: 8, bottom: 24 };
+const NARROW = 480;
+const DIGIT = 7;
 const DEFAULT_WIDTH = 560;
 const X_TICKS = 5;
 
@@ -54,17 +55,21 @@ export function Chart({ block }: { block: ChartBlock }) {
   const xs = useMemo(() => sharedXs(lines), [lines]);
   const [hover, setHover] = useState<number | null>(null);
 
-  const innerW = Math.max(40, width - MARGIN.left - MARGIN.right);
-  const innerH = HEIGHT - MARGIN.top - MARGIN.bottom;
+  const narrow = width < NARROW;
+  const height = narrow ? 150 : 180;
+  const innerH = height - MARGIN.top - MARGIN.bottom;
   const y = yDomain(lines, { kind: block.kind, yMin: block.yMin, yMax: block.yMax });
-  const yTicks = niceTicks(y.min, y.max, 4).filter((v) => v >= y.min && v <= y.max);
+  const yTicks = niceTicks(y.min, y.max, narrow ? 3 : 4).filter((v) => v >= y.min && v <= y.max);
+  // As wide as the longest number, so the line gets the rest.
+  const left = 8 + DIGIT * Math.max(1, ...yTicks.map((tick) => formatNumber(tick).length));
+  const innerW = Math.max(40, width - left - MARGIN.right);
   const sy = scale(y, MARGIN.top + innerH, MARGIN.top);
   const bars = block.kind === 'bar';
   const xd = xDomain(lines);
   const band = bars ? innerW / Math.max(1, xs.length) : 0;
   const sx = bars
-    ? (v: number) => MARGIN.left + (nearestIndex(xs, v) + 0.5) * band
-    : scale(xd, MARGIN.left, MARGIN.left + innerW);
+    ? (v: number) => left + (nearestIndex(xs, v) + 0.5) * band
+    : scale(xd, left, left + innerW);
   const span = xd.max - xd.min;
 
   const xLabels = useMemo(() => {
@@ -84,10 +89,10 @@ export function Chart({ block }: { block: ChartBlock }) {
     if (xs.length === 0) return;
     const px = clientX - rect.left;
     if (bars) {
-      setHover(Math.max(0, Math.min(xs.length - 1, Math.floor((px - MARGIN.left) / band))));
+      setHover(Math.max(0, Math.min(xs.length - 1, Math.floor((px - left) / band))));
       return;
     }
-    const target = xd.min + ((px - MARGIN.left) / innerW) * (xd.max - xd.min);
+    const target = xd.min + ((px - left) / innerW) * (xd.max - xd.min);
     setHover(nearestIndex(xs, target));
   }
   const onPointer = (event: PointerEvent<SVGSVGElement>) =>
@@ -101,13 +106,15 @@ export function Chart({ block }: { block: ChartBlock }) {
     event.preventDefault();
   };
 
+  const latestOf = (line: (typeof lines)[number]) => {
+    const last = line.points.at(-1);
+    return last ? withUnit(last.y, block.yUnit) : null;
+  };
   const latest = lines
-    .map((line) => {
-      const last = line.points.at(-1);
-      return last ? `${line.name} ${withUnit(last.y, block.yUnit)}` : null;
-    })
+    .map((line) => (latestOf(line) ? `${line.name} ${latestOf(line) ?? ''}` : null))
     .filter(Boolean)
     .join(', ');
+  const [only] = lines;
   const empty = xs.length === 0;
 
   const tooltipLeft =
@@ -115,10 +122,16 @@ export function Chart({ block }: { block: ChartBlock }) {
 
   return (
     <div className="chart" ref={ref}>
+      {(block.title || lines.length === 1) && (
+        <div className="chart-head">
+          <h4 className="block-title">{block.title ?? only?.name}</h4>
+          {lines.length === 1 && only && <strong>{latestOf(only)}</strong>}
+        </div>
+      )}
       <svg
         width={width}
-        height={HEIGHT}
-        viewBox={`0 0 ${String(width)} ${String(HEIGHT)}`}
+        height={height}
+        viewBox={`0 0 ${String(width)} ${String(height)}`}
         role="img"
         aria-label={
           empty
@@ -135,8 +148,8 @@ export function Chart({ block }: { block: ChartBlock }) {
         <g className="chart-grid">
           {yTicks.map((tick) => (
             <g key={tick}>
-              <line x1={MARGIN.left} x2={MARGIN.left + innerW} y1={sy(tick)} y2={sy(tick)} />
-              <text x={MARGIN.left - 8} y={sy(tick)} dy="0.32em" textAnchor="end">
+              <line x1={left} x2={left + innerW} y1={sy(tick)} y2={sy(tick)} />
+              <text x={left - 8} y={sy(tick)} dy="0.32em" textAnchor="end">
                 {formatNumber(tick)}
               </text>
             </g>
@@ -147,7 +160,7 @@ export function Chart({ block }: { block: ChartBlock }) {
             <text
               key={tick}
               x={sx(tick)}
-              y={HEIGHT - 8}
+              y={height - 6}
               textAnchor={i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}
             >
               {formatX(tick)}
@@ -242,6 +255,7 @@ export function Chart({ block }: { block: ChartBlock }) {
             <li key={line.name}>
               <i className={`chart-swatch chart-s${String(index % 8)}`} aria-hidden="true" />
               {line.name}
+              <strong>{latestOf(line)}</strong>
             </li>
           ))}
         </ul>

@@ -69,6 +69,7 @@ test('settings drill down on a phone and slash commands open a touch-sized list'
   await expect(page.getByRole('heading', { level: 1, name: 'My bots' })).toBeVisible();
   await page.getByRole('link', { name: `Dice ${run}` }).tap();
   await expect(page.getByRole('heading', { level: 1, name: `Dice ${run}` })).toBeVisible();
+  await page.getByRole('button', { name: /^Developer/ }).tap();
   await expect(page.getByRole('heading', { name: 'Registered commands' })).toBeVisible();
   await expect(page.getByText('/roll')).toBeVisible();
   await page.getByRole('link', { name: 'Back' }).tap();

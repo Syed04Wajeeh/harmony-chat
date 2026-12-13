@@ -1,9 +1,9 @@
 import { BOT_NAME_MAX, type ChannelSummary } from '@harmony/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../../api/client.js';
 import { connectCommand } from '../../lib/agents.js';
 import { attempt } from '../../store/actions.js';
-import { CheckIcon, CopyIcon } from '../Icons.js';
+import { CodeBox } from '../CodeBox.js';
 import { Modal } from '../Overlay.js';
 
 const POLL_MS = 2000;
@@ -11,37 +11,6 @@ const PREFIX = 'Claude on ';
 
 type Step =
   { name: 'choose' } | { name: 'paste'; botId: string; command: string } | { name: 'connected' };
-
-function CommandBox({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-    } catch {
-      // Not every browser may write to the clipboard; the text is ready to copy by hand.
-      field.current?.select();
-    }
-  }
-  return (
-    <div className="connect-command">
-      <textarea
-        ref={field}
-        readOnly
-        rows={4}
-        aria-label="Command to paste"
-        value={command}
-        spellCheck={false}
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <button type="button" className="button button-primary" onClick={() => void copy()}>
-        {copied ? <CheckIcon width={18} height={18} /> : <CopyIcon width={18} height={18} />}
-        {copied ? 'Copied' : 'Copy'}
-      </button>
-    </div>
-  );
-}
 
 /**
  * Connects Claude Code on one computer: make it a bot, put the bot in the channel, and show one
@@ -191,7 +160,7 @@ export function ConnectAgentDialog({
           <p>
             On that computer, open a terminal (PowerShell on Windows), paste this and press Enter.
           </p>
-          <CommandBox command={step.command} />
+          <CodeBox label="Command to paste" value={step.command} />
           <p className="connect-waiting" role="status">
             <span className="spinner" aria-hidden="true" /> Waiting for your computer…
           </p>

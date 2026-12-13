@@ -507,6 +507,7 @@ test.describe('integrations', () => {
       await bot.page.waitForTimeout(400);
       await bot.page.screenshot({ path: shot(`${prefix}-bot-settings`) });
 
+      await bot.page.getByRole('button', { name: /^Developer/ }).click();
       const deliveries = bot.page.getByRole('heading', { name: 'Event deliveries' });
       await deliveries.scrollIntoViewIfNeeded();
       await bot.page.locator('.delivery-table tbody tr').first().waitFor();
@@ -900,8 +901,8 @@ test.describe('profiles, emoji and perks', () => {
     const phone = await visit(browser, ada, PHONE, general());
     await settle(phone.page);
     await phone.page.locator('.message-author', { hasText: 'Linus' }).first().tap();
-    await phone.page.locator('[data-harmony="profile-card"]').waitFor();
-    await phone.page.getByText('Reading in the garden').waitFor();
+    const card = phone.page.locator('[data-harmony="profile-card"]');
+    await card.getByText('Reading in the garden').waitFor();
     await phone.page.waitForTimeout(600);
     await phone.page.screenshot({ path: shot('mobile-profile-sheet') });
     await phone.context.close();
