@@ -17,6 +17,7 @@ import { BotCommands } from './BotCommands.js';
 import { DeliveryLog } from './DeliveryLog.js';
 import { EVENT_INFO, SCOPE_INFO } from './scopes.js';
 import { SecretsDialog, type Secret } from './SecretsView.js';
+import { Skeleton } from '../Skeleton.js';
 import { SettingsCard, SettingsPage } from './SettingsLayout.js';
 
 interface Draft {
@@ -75,13 +76,7 @@ export function BotDetailPage() {
   if (missing) return <Navigate replace to="/settings/user/bots" />;
   return (
     <SettingsPage title={bot?.name ?? 'Bot'} back="/settings/user/bots">
-      {bot === null ? (
-        <p className="empty-note" role="status">
-          Loading…
-        </p>
-      ) : (
-        <BotEditor key={bot.id} bot={bot} onSaved={setBot} />
-      )}
+      {bot === null ? <Skeleton /> : <BotEditor key={bot.id} bot={bot} onSaved={setBot} />}
     </SettingsPage>
   );
 }

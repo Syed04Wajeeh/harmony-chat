@@ -6,10 +6,13 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ### Changed
 
+- **Everything moves smoothly.** Channels, servers and settings pages ease in, the marker of the selected channel glides to the next one, and dialogs, menus, sheets, toasts and side panels close as smoothly as they open. New messages and reactions arrive with a small movement, and grey shapes stand in for content that is loading. Typing and sending never wait for an animation, and Reduce motion still turns the movement off.
+- **More to do with a finger on phones.** Swipe from anywhere in the chat to open the channel or member list, and pull a sheet down to close it.
 - **Making a theme takes three choices.** Pick a look, pick a color, and adjust brightness, color strength and corners. The whole app shows the theme while you edit, the text stays readable without any settings, and there is an Undo and a "Surprise me". Themes are shared by link or code. The full color editor and contrast checker are under Advanced, and existing themes are unchanged.
 
 ### Fixed
 
+- **Your own message no longer jumps when it is sent.** A follow-up message showed your name and picture again until the server confirmed it.
 - **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.
 - **The agent control room works on Windows.** `harmony-agentd` listens on a named pipe there; it used to fail with `EACCES`, so the hook fell back to direct mode. Files outside the working folder are now shortened on the panels on Windows too; they were shown with their full path.
 - **A fast click on an agent approval counts.** Pressing Approve or Deny before the agent had the reply to its own post answered "no longer waiting" and the agent then waited for the timeout.

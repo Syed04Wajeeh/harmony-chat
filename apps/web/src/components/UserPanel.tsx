@@ -1,4 +1,5 @@
 import type { UserStatus } from '@harmony/shared';
+import { useLinger } from '../hooks/useLinger.js';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { changeStatus } from '../store/actions.js';
@@ -30,6 +31,7 @@ export function UserPanel() {
   const live = useApp((state) => (state.me ? state.presence[state.me.id] : undefined));
   const summary = useProfiles((state) => (me ? state.summaries[me.id] : undefined));
   const [editing, setEditing] = useState(false);
+  const statusDialog = useLinger(editing);
   if (!me) return null;
   const custom = summary?.statusEmoji || summary?.statusText;
   const current = STATUSES.find((status) => status.value === me.status);
@@ -82,7 +84,7 @@ export function UserPanel() {
           {custom && <MenuItem onSelect={() => void clearCustomStatus()}>Clear status</MenuItem>}
         </MenuContent>
       </Menu>
-      {editing && <StatusDialog open={editing} onOpenChange={setEditing} />}
+      {statusDialog && <StatusDialog open={editing} onOpenChange={setEditing} />}
       <Link to="/settings/user" className="icon-button" aria-label="User settings">
         <SettingsIcon />
       </Link>

@@ -1,4 +1,5 @@
 import * as Popover from '@radix-ui/react-popover';
+import { keepNewFocus } from '../lib/focus.js';
 import { ownShownStatus } from '../lib/presence.js';
 import type { UserProfileResponse } from '@harmony/shared';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -209,7 +210,12 @@ export function ProfilePopover({ userId, children }: { userId: string; children:
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>{children}</Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content className="popover profile" sideOffset={8} collisionPadding={12}>
+        <Popover.Content
+          className="popover profile"
+          sideOffset={8}
+          collisionPadding={12}
+          onCloseAutoFocus={keepNewFocus}
+        >
           {card}
         </Popover.Content>
       </Popover.Portal>

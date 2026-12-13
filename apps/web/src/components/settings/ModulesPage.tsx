@@ -7,6 +7,7 @@ import { webModules } from '../../modules/index.js';
 import { attempt, loadGuildModules } from '../../store/actions.js';
 import { appStore, useApp } from '../../store/store.js';
 import { SchemaForm } from './SchemaForm.js';
+import { Skeleton } from '../Skeleton.js';
 import { SettingsPage } from './SettingsLayout.js';
 
 function ModuleCard({ guildId, module }: { guildId: string; module: GuildModule }) {
@@ -70,7 +71,7 @@ export function ModulesPage() {
         it, and anything already posted stays where it is.
       </p>
       {modules === undefined ? (
-        <p className="empty-note">Loading…</p>
+        <Skeleton />
       ) : (
         modules.map((module) => <ModuleCard key={module.id} guildId={guildId} module={module} />)
       )}

@@ -1,5 +1,6 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import type { ComponentProps, ReactNode } from 'react';
+import { keepNewFocus } from '../lib/focus.js';
 import { CheckIcon } from './Icons.js';
 
 export const Menu = DropdownMenu.Root;
@@ -8,7 +9,13 @@ export const MenuTrigger = DropdownMenu.Trigger;
 export function MenuContent({ children, ...props }: ComponentProps<typeof DropdownMenu.Content>) {
   return (
     <DropdownMenu.Portal>
-      <DropdownMenu.Content className="menu" sideOffset={6} collisionPadding={8} {...props}>
+      <DropdownMenu.Content
+        className="menu"
+        sideOffset={6}
+        collisionPadding={8}
+        onCloseAutoFocus={keepNewFocus}
+        {...props}
+      >
         {children}
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

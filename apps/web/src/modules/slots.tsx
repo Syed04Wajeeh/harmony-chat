@@ -1,6 +1,7 @@
 import type { Message } from '@harmony/shared';
 import { Fragment, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { useApp } from '../store/store.js';
+import { useLinger } from '../hooks/useLinger.js';
 import { useUi } from '../store/ui.js';
 import { webModules } from './index.js';
 import { enabledWebModules } from './registry.js';
@@ -159,15 +160,18 @@ export function ChannelPanels({ channelId, label }: { channelId: string; label: 
   const modules = useEnabledModules(guildId);
   const open = useUi((state) => state.channelPanel);
   const setOpen = useUi((state) => state.setChannelPanel);
-  const module = modules.find((candidate) => candidate.id === open && candidate.channelPanel);
+  const shown = useLinger(open);
+  const module = modules.find((candidate) => candidate.id === shown && candidate.channelPanel);
   const panel = module?.channelPanel;
   if (!panel) return null;
   return (
-    <panel.Panel
-      channelId={channelId}
-      guildId={guildId}
-      channelLabel={label}
-      onClose={() => setOpen(null)}
-    />
+    <div className="panel-slot" data-leaving={open === null || undefined}>
+      <panel.Panel
+        channelId={channelId}
+        guildId={guildId}
+        channelLabel={label}
+        onClose={() => setOpen(null)}
+      />
+    </div>
   );
 }

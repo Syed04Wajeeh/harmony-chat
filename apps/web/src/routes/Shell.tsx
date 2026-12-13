@@ -6,6 +6,7 @@ import { ConnectionBanner } from '../components/ConnectionBanner.js';
 import { DrawerLayout } from '../components/DrawerLayout.js';
 import { GuildRail } from '../components/GuildRail.js';
 import { MemberList } from '../components/MemberList.js';
+import { Skeleton } from '../components/Skeleton.js';
 import { Toasts } from '../components/Toasts.js';
 import { useAutoIdle } from '../hooks/useAutoIdle.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
@@ -101,7 +102,7 @@ export function Shell() {
   ) : (
     <div className="empty-state">
       <h2>{guild?.name}</h2>
-      <p>Loading channels…</p>
+      <Skeleton label="Loading channels…" />
     </div>
   );
 

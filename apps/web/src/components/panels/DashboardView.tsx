@@ -6,6 +6,7 @@ import { appStore, useApp } from '../../store/store.js';
 import { ChannelHeader } from '../ChannelHeader.js';
 import { MessageContext, type MessageHandlers } from '../chat-context.js';
 import { InteractionItem } from '../InteractionItem.js';
+import { Skeleton } from '../Skeleton.js';
 import { PanelCard } from './PanelCard.js';
 
 const NO_INTERACTIONS: readonly LocalInteraction[] = [];
@@ -60,9 +61,7 @@ export function DashboardView({ channelId }: { channelId: string }) {
         <ChannelHeader channel={channel} />
         <div className="dashboard-scroll">
           {panels === undefined ? (
-            <p className="empty-note" role="status">
-              Loading panels…
-            </p>
+            <Skeleton kind="blocks" label="Loading panels…" />
           ) : panels.length === 0 ? (
             <div className="empty-state">
               <h2>Nothing here yet</h2>

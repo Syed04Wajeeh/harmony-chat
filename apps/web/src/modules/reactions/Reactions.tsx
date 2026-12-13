@@ -19,6 +19,10 @@ function useCanReact(message: Message): boolean {
 /** The reaction chips under a message, with a button to add another. */
 export function Reactions({ message }: { message: Message }) {
   const { meId, nameOf } = useMessageHandlers();
+  // Only reactions that change while the message is on screen move.
+  const [initial] = useState(
+    () => new Map(message.reactions.map((reaction) => [reaction.emoji, reaction.count])),
+  );
   const onReact = (target: Message, emoji: string) => void toggleReaction(target, emoji);
   if (message.reactions.length === 0) return null;
   return (
@@ -32,6 +36,7 @@ export function Reactions({ message }: { message: Message }) {
             type="button"
             className="reaction"
             data-mine={mine || undefined}
+            data-new={!initial.has(reaction.emoji) || undefined}
             aria-pressed={mine}
             aria-label={`${parseCustomEmoji(reaction.emoji) ? `:${parseCustomEmoji(reaction.emoji)?.name ?? ''}:` : reaction.emoji} ${String(reaction.count)}${mine ? ', you reacted' : ''}`}
             title={names}
@@ -40,7 +45,13 @@ export function Reactions({ message }: { message: Message }) {
             <span className="reaction-emoji">
               <EmojiValue value={reaction.emoji} />
             </span>
-            <span className="reaction-count">{reaction.count}</span>
+            <span
+              key={reaction.count}
+              className="reaction-count"
+              data-changed={initial.get(reaction.emoji) !== reaction.count || undefined}
+            >
+              {reaction.count}
+            </span>
           </button>
         );
       })}

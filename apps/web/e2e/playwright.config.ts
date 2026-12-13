@@ -38,6 +38,7 @@ export default defineConfig({
             'webhook-templates.spec.ts',
             'presence.spec.ts',
             'bot-channels.spec.ts',
+            'motion.spec.ts',
           ],
           use: { viewport: { width: 1280, height: 800 } },
         },
@@ -50,6 +51,7 @@ export default defineConfig({
             'directory.mobile.spec.ts',
             'webhook-templates.mobile.spec.ts',
             'bot-channels.mobile.spec.ts',
+            'motion.mobile.spec.ts',
           ],
           use: {
             viewport: { width: 390, height: 844 },

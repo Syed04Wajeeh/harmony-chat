@@ -1,12 +1,15 @@
 import type { Message } from '@harmony/shared';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { prefersReducedMotion } from '../hooks/useMediaQuery.js';
+import { useLinger } from '../hooks/useLinger.js';
+import { arrive } from '../lib/motion.js';
 import type { TimelineItem } from '../lib/timeline.js';
 import type { LocalInteraction } from '../store/interactions.js';
 import type { OutboxItem } from '../store/store.js';
 import { ArrowDownIcon } from './Icons.js';
 import { InteractionItem } from './InteractionItem.js';
 import { MessageItem } from './MessageItem.js';
+import { Skeleton } from './Skeleton.js';
 
 const BOTTOM_THRESHOLD_PX = 64;
 const LOAD_OLDER_THRESHOLD_PX = 400;
@@ -14,6 +17,7 @@ const LOAD_OLDER_THRESHOLD_PX = 400;
 export interface PendingMessage {
   item: OutboxItem;
   message: Message;
+  grouped: boolean;
 }
 
 interface Props {
@@ -24,6 +28,8 @@ interface Props {
   loaded: boolean;
   hasMore: boolean;
   loadingOlder: boolean;
+  /** Own messages already moved in when they were sent; the confirmed copy just takes their place. */
+  meId: string;
   onLoadOlder: () => void;
   onBottomChange: (atBottom: boolean) => void;
   onRetry: (item: OutboxItem) => void;
@@ -45,6 +51,7 @@ export function MessageList({
   loaded,
   hasMore,
   loadingOlder,
+  meId,
   onLoadOlder,
   onBottomChange,
   onRetry,
@@ -64,6 +71,9 @@ export function MessageList({
   const localKey =
     [pending.at(-1)?.item.nonce, interactions.at(-1)?.key].filter(Boolean).join('|') || null;
   const lastId = localKey ?? messageItems.at(-1)?.key ?? null;
+  const lastIsOwn =
+    localKey === null &&
+    items.findLast((item) => item.kind === 'message')?.message.author.id === meId;
 
   const scrollToBottom = useCallback((smooth = false) => {
     const el = scroller.current;
@@ -101,11 +111,14 @@ export function MessageList({
       // Older messages were added above: shift by the height they added.
       el.scrollTop += el.scrollHeight - previous.height;
     } else if (lastId !== previous.lastId) {
-      if (stuck.current || ownPending) el.scrollTop = el.scrollHeight;
-      else setMissed((count) => count + 1);
+      if (stuck.current || ownPending) {
+        el.scrollTop = el.scrollHeight;
+        const row = content.current?.lastElementChild;
+        if (row && !lastIsOwn) arrive(row);
+      } else setMissed((count) => count + 1);
     }
     snapshot.current = { firstId, lastId, height: el.scrollHeight };
-  }, [firstId, lastId, localKey]);
+  }, [firstId, lastId, localKey, lastIsOwn]);
 
   // Late layout changes (fonts, the keyboard resizing the viewport) keep a stuck list at the bottom.
   useEffect(() => {
@@ -121,6 +134,7 @@ export function MessageList({
     return () => observer.disconnect();
   }, [loaded]);
 
+  const jump = useLinger(!atBottom);
   const hasContent = items.length > 0 || pending.length > 0 || interactions.length > 0;
 
   return (
@@ -139,13 +153,9 @@ export function MessageList({
             <span className="spinner" aria-hidden="true" /> Loading earlier messages…
           </div>
         )}
-        {!loaded && (
-          <div className="list-loading">
-            <span className="spinner" aria-hidden="true" /> Loading…
-          </div>
-        )}
+        {!loaded && <Skeleton kind="messages" count={6} />}
         {loaded && !hasContent && empty}
-        <ol ref={content} className="messages" aria-label="Messages">
+        <ol key={String(loaded)} ref={content} className="messages" aria-label="Messages">
           {items.map((item) => {
             switch (item.kind) {
               case 'day':
@@ -174,11 +184,11 @@ export function MessageList({
                 return <MessageItem key={item.key} message={item.message} grouped={item.grouped} />;
             }
           })}
-          {pending.map(({ item, message }) => (
+          {pending.map(({ item, message, grouped }) => (
             <MessageItem
               key={item.nonce}
               message={message}
-              grouped={false}
+              grouped={grouped}
               pending={item}
               onRetry={() => onRetry(item)}
               onDiscard={() => onDiscard(item)}
@@ -189,10 +199,11 @@ export function MessageList({
           ))}
         </ol>
       </div>
-      {!atBottom && (
+      {jump && (
         <button
           type="button"
           className="jump-present"
+          data-leaving={atBottom || undefined}
           onClick={() => {
             scrollToBottom(true);
           }}

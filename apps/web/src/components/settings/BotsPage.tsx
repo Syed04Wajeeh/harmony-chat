@@ -7,6 +7,7 @@ import { Avatar } from '../Avatar.js';
 import { ChevronRightIcon, PlusIcon } from '../Icons.js';
 import { Modal } from '../Overlay.js';
 import { SecretsView, type Secret } from './SecretsView.js';
+import { Skeleton } from '../Skeleton.js';
 import { SettingsPage } from './SettingsLayout.js';
 
 function CreateBotDialog({
@@ -117,9 +118,7 @@ export function BotsPage() {
         </button>
       </div>
       {bots === null ? (
-        <p className="empty-note" role="status">
-          Loading…
-        </p>
+        <Skeleton />
       ) : bots.length === 0 ? (
         <p className="empty-note">You have no bots yet.</p>
       ) : (

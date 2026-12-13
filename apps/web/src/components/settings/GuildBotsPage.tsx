@@ -6,6 +6,7 @@ import { attempt, reportError } from '../../store/actions.js';
 import { Avatar } from '../Avatar.js';
 import { PlusIcon, TrashIcon } from '../Icons.js';
 import { ConfirmDialog, Modal } from '../Overlay.js';
+import { Skeleton } from '../Skeleton.js';
 import { SettingsCard, SettingsPage } from './SettingsLayout.js';
 
 function AddBotDialog({
@@ -41,9 +42,7 @@ function AddBotDialog({
       description="Choose one of your bots to add to this server."
     >
       {bots === null ? (
-        <p className="empty-note" role="status">
-          Loading…
-        </p>
+        <Skeleton />
       ) : available.length === 0 ? (
         <p className="empty-note">
           {bots.length === 0 ? 'You have no bots yet. ' : 'All your bots are already here. '}
@@ -132,9 +131,7 @@ export function GuildBotsPage() {
           </button>
         </div>
         {members === null ? (
-          <p className="empty-note" role="status">
-            Loading…
-          </p>
+          <Skeleton />
         ) : bots.length === 0 ? (
           <p className="empty-note">No bots in this server yet.</p>
         ) : (

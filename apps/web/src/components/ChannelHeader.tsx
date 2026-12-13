@@ -1,4 +1,5 @@
 import type { ChannelSummary } from '@harmony/shared';
+import { useLinger } from '../hooks/useLinger.js';
 import { useEffect, useState } from 'react';
 import { useIsDesktop, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { loadGuildMembers } from '../store/actions.js';
@@ -73,6 +74,7 @@ export function ChannelHeader({ channel }: Props) {
   const channels = useApp((state) => state.channels);
   const [adding, setAdding] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsDialog = useLinger(settingsOpen);
   const guildId = channel.guildId ?? '';
   const access = useGuildAccess(guildId, channel.guildId ? channel.id : undefined);
   const me = useApp((state) => state.me?.id);
@@ -160,7 +162,7 @@ export function ChannelHeader({ channel }: Props) {
             >
               <SettingsIcon />
             </button>
-            {settingsOpen && (
+            {settingsDialog && (
               <ChannelSettingsDialog
                 channel={channel}
                 open={settingsOpen}

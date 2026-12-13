@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { formatAbsolute, formatTimestamp } from '../../lib/time.js';
 import { attempt, reportError } from '../../store/actions.js';
+import { Skeleton } from '../Skeleton.js';
 import { useUi } from '../../store/ui.js';
 
 const PAGE_SIZE = 10;
@@ -84,9 +85,7 @@ export function DeliveryLog({ botId }: { botId: string }) {
         </button>
       </div>
       {rows === null ? (
-        <p className="empty-note" role="status">
-          Loading…
-        </p>
+        <Skeleton />
       ) : rows.length === 0 ? (
         <p className="empty-note">
           No deliveries yet. Events appear here once your bot receives them.

@@ -137,7 +137,7 @@ function TextChannelView({ channelId }: { channelId: string }) {
 
   const pending = useMemo<PendingMessage[]>(() => {
     if (!me) return [];
-    return (outbox ?? []).map((item) => {
+    const own = (outbox ?? []).map((item) => {
       const parent = item.replyToId ? messages.find((m) => m.id === item.replyToId) : undefined;
       return {
         item,
@@ -162,10 +162,19 @@ function TextChannelView({ channelId }: { channelId: string }) {
           reactions: [],
           attachments: [...item.attachments],
           mentions: [],
-        },
+        } satisfies Message,
       };
     });
-  }, [outbox, me, channelId, messages]);
+    // Grouped as they will be once sent, so nothing shifts when the server confirms them.
+    const rows = buildTimeline([...messages.slice(-1), ...own.map(({ message }) => message)], {
+      unreadFromId: null,
+      grouping,
+    });
+    const grouped = new Set(
+      rows.flatMap((row) => (row.kind === 'message' && row.grouped ? [row.key] : [])),
+    );
+    return own.map((entry) => ({ ...entry, grouped: grouped.has(entry.message.id) }));
+  }, [outbox, me, channelId, messages, grouping]);
 
   // Jump requests (search results, pins, reply quotes) once the target is rendered.
   useEffect(() => {
@@ -263,6 +272,7 @@ function TextChannelView({ channelId }: { channelId: string }) {
             loaded={loaded}
             hasMore={hasMore}
             loadingOlder={loadingOlder}
+            meId={me.id}
             onLoadOlder={handleLoadOlder}
             onBottomChange={setAtBottom}
             onRetry={(item) => retryOutbox(channelId, item.nonce)}

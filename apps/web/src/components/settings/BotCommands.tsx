@@ -1,6 +1,7 @@
 import type { GuildCommand } from '@harmony/shared';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import { Skeleton } from '../Skeleton.js';
 import { appStore, useApp } from '../../store/store.js';
 
 interface GuildGroup {
@@ -41,11 +42,7 @@ export function BotCommands({ botId }: { botId: string }) {
   }, [botId, guildKey]);
 
   if (groups === null) {
-    return (
-      <p className="empty-note" role="status">
-        Loading…
-      </p>
-    );
+    return <Skeleton />;
   }
   if (groups.length === 0) {
     return (

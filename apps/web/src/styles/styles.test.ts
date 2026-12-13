@@ -52,6 +52,10 @@ describe('component stylesheets', () => {
       '--h',
       '--app-top',
       '--app-height',
+      '--skeleton-width',
+      // Set by Radix on the open menu or popover.
+      '--radix-dropdown-menu-content-transform-origin',
+      '--radix-popover-content-transform-origin',
     ]);
     const all = files.map(read).join('\n');
     const defined = new Set([...all.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1] ?? ''));

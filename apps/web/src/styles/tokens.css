@@ -77,8 +77,11 @@
   --list-pad: calc(var(--space-2) * var(--density));
 
   --duration-fast: 120ms;
-  --duration: 180ms;
+  --duration: 200ms;
+  --duration-slow: 280ms;
+  --duration-exit: 120ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   --z-drawer: 20;
   --z-banner: 30;
