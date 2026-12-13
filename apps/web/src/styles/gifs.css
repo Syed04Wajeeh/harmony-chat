@@ -97,6 +97,21 @@
   }
 }
 
+/* Phones: five buttons leave little room, so the hint stays on one line and the GIF button
+   makes way for words once there are any. */
+@media (max-width: 899.98px) {
+  .composer-input:placeholder-shown,
+  .composer-input::placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .composer-input:not(:placeholder-shown) ~ .gif-button {
+    display: none;
+  }
+}
+
 /* Picker */
 .gif-popover {
   width: 420px;

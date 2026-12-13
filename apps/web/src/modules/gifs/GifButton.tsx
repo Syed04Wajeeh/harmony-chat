@@ -49,7 +49,7 @@ export function GifButton({ channelId, replyToId, onSent }: ComposerButtonProps)
       <>
         <button
           type="button"
-          className={className}
+          className={`${className} gif-button`}
           aria-label={LABEL}
           onClick={() => setOpen(true)}
         >

@@ -193,8 +193,9 @@ export function GifKeyPanel() {
   return (
     <>
       <p className="settings-lead">
-        GIFs come from KLIPY, a free service. Harmony needs a key from them, which takes a few
-        minutes to get. Until then nobody sees anything about GIFs.
+        GIFs come from KLIPY, a free service.
+        {!on &&
+          ' Harmony needs a key from them, which takes a few minutes to get. Until then nobody else sees anything about GIFs.'}
       </p>
       <SettingsCard
         title={on ? (changing ? 'Change the GIF key' : 'GIFs are on') : 'Add a GIF key'}

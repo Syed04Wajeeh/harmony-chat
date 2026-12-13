@@ -5,7 +5,10 @@ import { FakeKlipy, GOOD_KEY, isPlaying } from './support/klipy.js';
 
 const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:15173';
 const shotsDir = process.env['GIFS_SHOTS_DIR'];
-const shot = (name: string) => (shotsDir ? { path: path.join(shotsDir, name) } : {});
+const shot = (name: string) => ({
+  animations: 'disabled' as const,
+  ...(shotsDir && { path: path.join(shotsDir, name) }),
+});
 
 const admin = new DevApi(baseURL, ADMIN_LOGIN);
 const setKey = (appKey: string | null) => admin.request('PUT', '/api/admin/gifs', { appKey });
@@ -34,6 +37,10 @@ test('find and send a GIF on a phone', async ({ browser }) => {
   await expect(page.getByRole('button', { name: 'Send a GIF' })).toBeVisible();
   // Room for words stays next to the buttons.
   expect((await box.boundingBox())?.width ?? 0).toBeGreaterThan(120);
+  // Once there are words, the GIF button makes way for them.
+  await box.fill('Yes');
+  await expect(page.getByRole('button', { name: 'Send a GIF' })).toHaveCount(0);
+  await box.fill('');
 
   await page.getByRole('button', { name: 'Send a GIF' }).tap();
   const sheet = page.getByRole('dialog', { name: 'Send a GIF' });

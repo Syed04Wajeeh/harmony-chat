@@ -5,7 +5,10 @@ import { FakeKlipy, GOOD_KEY, isPlaying } from './support/klipy.js';
 
 const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:15173';
 const shotsDir = process.env['GIFS_SHOTS_DIR'];
-const shot = (name: string) => (shotsDir ? { path: path.join(shotsDir, name) } : {});
+const shot = (name: string) => ({
+  animations: 'disabled' as const,
+  ...(shotsDir && { path: path.join(shotsDir, name) }),
+});
 
 const admin = new DevApi(baseURL, ADMIN_LOGIN);
 const setKey = (appKey: string | null) => admin.request('PUT', '/api/admin/gifs', { appKey });
