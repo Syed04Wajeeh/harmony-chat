@@ -9,11 +9,13 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 Back up Postgres first: the migrations run on start and only move forward.
 
 - **New tables for GIFs.** The `gifs` module adds three tables of its own (`gifs:0001_gifs`) and changes no existing one.
+- **Profile looks (0027).** The migration adds two columns to `user_profiles`. If `PERKS_DEFAULT` is a list instead of `all`, add `profile_styles` to it to let everyone use looks.
 - **Voice (0026).** The migration adds the `voice` channel kind, a per-member voice mute and the three voice permissions. Nothing visible changes until voice is installed.
 
 ### Added
 
 - **Voice channels.** Click a voice channel to talk, see who is inside, who is speaking and who is muted, and keep browsing with the call in a small card. Includes microphone and speaker choice with a test, a volume per person, hold to talk, join and leave sounds, automatic reconnecting and moderator controls. It is off until you install it (`scripts/voice.sh on`, then `scripts/deploy.sh`), an admin can switch it off at any time, and it can be removed completely. See [docs/voice.md](docs/voice.md).
+- **Dress up your profile.** 16 picture decorations, 10 nameplates, 8 card borders, 8 effects, and colors, blends and lettering for your name, all picked from galleries that show them on you. Names stay readable on every built-in theme, Reduce motion keeps everything still, and you can turn off how other people dress up. Free for everyone unless an admin limits it. [What there is](docs/customization.md#profile-looks).
 - **Connect Claude Code with one line.** A button in a dashboard channel gives you a line to paste on the computer; it sets up the bot, the hook and the settings, and one command removes it all again. It replaces pasting about 100 lines of settings, which still works. [Guide](docs/agents.md#connect-a-computer).
 - **Answer Claude Code from Harmony.** When it asks for permission, the question is on its card with Approve and Deny, next to a field for notes to the agent or one of its helpers. The terminal still asks as well.
 - **GIFs.** A GIF button next to the message box opens a picker with search, trending, categories and your favorites; one press sends. GIFs in a chat play by themselves, rest while off screen, keep their place while loading, and stay still with a play button when Reduce motion is on. They come from KLIPY and are off until an instance admin adds a key under User settings, GIFs; until then nobody else sees anything about them. Each person's browser talks to KLIPY directly. [How to turn them on](docs/modules.md#gifs), [what KLIPY sees](docs/security/trust-model.md#gifs).
@@ -21,6 +23,7 @@ Back up Postgres first: the migrations run on start and only move forward.
 ### Changed
 
 - **Making a bot takes a minute.** Name it, choose what it may do in plain words, choose where it starts and copy its key. One press puts a test panel on screen, and there is a ready sample for Windows, Mac and Linux, JavaScript and Python, or a text to give an AI assistant. It starts from a dashboard channel, My bots or a server's Bots page. Web addresses, the signing secret, events and the delivery log are under Developer on the bot's page.
+- **Profile colors are picked by eye.** Ready-made colors, blends of two, or any color from a color picker, instead of a box that wanted a code. Banner pictures are cropped to fit.
 - **Bot panels say what matters first.** Every panel has one line at the top, such as "Backups: last run 26 hours ago", then its numbers and buttons; long lists and tables wait behind Show details. Dashboards use two columns when there is room. On phones a wide table is a list of small blocks instead of something to scroll sideways, and charts show their latest values. Bots can set the line, what is a detail and how often they write (`headline`, `details`, `refreshSeconds`).
 - **You can see when a bot stopped.** A panel says when its data is out of date, or when its bot is offline and its buttons do not work.
 - **Pinned panels are one line.** It shows what they say, and a press opens them.
@@ -36,6 +39,7 @@ Back up Postgres first: the migrations run on start and only move forward.
 ### Fixed
 
 - **Profile cards no longer run off the bottom of the window.** They open beside the name.
+- **Short profile cards fill their window,** and text on a card's button is readable on any accent color.
 - **Channel types in Create channel are whole rows to tap,** with normal radio buttons on phones.
 - **Your own message no longer jumps when it is sent.** A follow-up message showed your name and picture again until the server confirmed it.
 - **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.

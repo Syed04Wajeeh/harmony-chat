@@ -417,7 +417,8 @@ in and in invite previews. That makes their ids public inside the instance; the 
 secrets. The orphan sweep skips any upload referenced by `user_profiles` or `guild_emoji`.
 Animation is detected by reading headers only (GIF block walk, WebP `VP8X` flag, APNG `acTL`), and
 files are never decoded on the server. Colors are integers validated to 24 bits and reach the page
-as CSS custom properties, so a profile cannot inject CSS. Bios and statuses render through the
+as CSS custom properties, so a profile cannot inject CSS. A look is ids from a fixed list and up to
+two colors; the artwork is in the client. Bios and statuses render through the
 message Markdown subset (no headings, images or raw HTML).
 
 **Visibility**: `GET /api/users/:id/profile` answers 404 to anyone who shares neither a guild nor a
@@ -426,14 +427,15 @@ only to that audience.
 
 **Perk enforcement points** (all server-side; the UI only hides or badges controls):
 
-| Perk                   | Enforced in                                                                |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `animated_avatar`      | `PATCH /api/me/profile`: animated avatar files are refused without it      |
-| `profile_banner_image` | `PATCH /api/me/profile`: a banner attachment is refused without it         |
-| `cross_server_emoji`   | message send/edit (token sanitizing) and reactions (`EmojiService.usable`) |
-| `larger_uploads`       | `POST /api/uploads`: the byte limit is chosen per user while streaming     |
-| `extra_themes`         | `POST /api/me/themes`: the count limit is 20, or 100 with the perk         |
-| `custom_status_emoji`  | `PATCH /api/me/profile`: custom emoji in the status                        |
+| Perk                   | Enforced in                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `animated_avatar`      | `PATCH /api/me/profile`: animated avatar files are refused without it                                  |
+| `profile_banner_image` | `PATCH /api/me/profile`: a banner attachment is refused without it                                     |
+| `profile_styles`       | `PATCH /api/me/profile` refuses to put a look on; without the perk a stored look is not sent to anyone |
+| `cross_server_emoji`   | message send/edit (token sanitizing) and reactions (`EmojiService.usable`)                             |
+| `larger_uploads`       | `POST /api/uploads`: the byte limit is chosen per user while streaming                                 |
+| `extra_themes`         | `POST /api/me/themes`: the count limit is 20, or 100 with the perk                                     |
+| `custom_status_emoji`  | `PATCH /api/me/profile`: custom emoji in the status                                                    |
 
 Perks are not a security boundary against other users, only a policy lever for the admin. Grants
 are admin-only endpoints with `granted_by` and `granted_at` recorded. The effective set is cached
