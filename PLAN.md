@@ -146,6 +146,8 @@ Technical: one new migration (the next free number is 0026).
 
 ## Step 8: GIFs
 
+Built and merged (`overhaul`), tested against a stand-in for KLIPY. Still to do: add a real key under User settings, GIFs.
+
 Yes, a Discord-style GIF picker is possible, with conditions. Tenor's public API was shut down on 30 June 2026.
 
 |                                | KLIPY (recommended)                | GIPHY                            |
@@ -184,6 +186,8 @@ Work: voice channels showing who is inside, a connected bar that stays while you
 - **Access.** The server issues short-lived join passes after checking permissions, and removes people whose access is revoked.
 - **Desktop app.** Microphone support depends on each system's built-in web view. A short trial comes first, with Linux the biggest doubt.
 - **Phones.** Browsers may cut audio when the screen locks.
+
+Built and merged (`overhaul`). Two browsers on this PC hear each other through LiveKit; six people talking at once used 9 % of one processor core and about 82 MB here. Still to prove on the real server: a call between two devices over Tailscale, a real iPhone, and the desktop app. How to switch it on and off: `docs/voice.md`.
 
 Before building the interface, a one-day trial proves that two devices can talk over your Tailscale network. If it fails, we stop and rethink.
 
