@@ -9,5 +9,5 @@
     "noEmit": true,
     "declaration": false
   },
-  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "agent-files.ts", "vite.config.ts", "vitest.config.ts"]
 }
