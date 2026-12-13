@@ -25,6 +25,7 @@ import {
   MessageFooters,
   MessageToolbarSlots,
   useMessageActions,
+  useTextReplaced,
 } from '../modules/slots.js';
 
 interface Props {
@@ -128,6 +129,7 @@ function HoverToolbar({ message, mine }: { message: Message; mine: boolean }) {
   const { onReply, onStartEdit, onDelete, onCopy } = useMessageHandlers();
   const canDelete = useCanDelete(message);
   const actions = useMessageActions(message);
+  const textReplaced = useTextReplaced(message);
   return (
     <div className="message-toolbar" role="toolbar" aria-label="Message actions">
       <MessageToolbarSlots message={message} />
@@ -138,7 +140,7 @@ function HoverToolbar({ message, mine }: { message: Message; mine: boolean }) {
       >
         <ReplyIcon width={18} height={18} />
       </button>
-      {mine && (
+      {mine && !textReplaced && (
         <button
           className="icon-button icon-button-small"
           aria-label="Edit message"
@@ -192,6 +194,8 @@ export const MessageItem = memo(function MessageItem({
   const color = useApp((state) =>
     message.webhookId ? null : memberColor(state, guildId, message.author.id),
   );
+
+  const textReplaced = useTextReplaced(message);
 
   if (message.deleted) {
     return (
@@ -271,7 +275,8 @@ export const MessageItem = memo(function MessageItem({
           {editing ? (
             <InlineEditor message={message} />
           ) : (
-            message.content && (
+            message.content &&
+            !textReplaced && (
               <div
                 className="message-content"
                 data-harmony="message-content"

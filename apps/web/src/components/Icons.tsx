@@ -191,6 +191,22 @@ export const PollIcon = (p: P) => (
     <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
   </Icon>
 );
+export const GifIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="2.5" y="5" width="19" height="14" rx="3.5" />
+    <path d="M9.5 10.2a2.1 2.1 0 1 0 .2 3.3V12H8.4M12.6 9.8v4.4M15.4 14.2V9.8H18M15.4 12.1h2.1" />
+  </Icon>
+);
+export const PlayIcon = (p: P) => (
+  <Icon {...p}>
+    <path fill="currentColor" d="M8 5.5v13l10.5-6.5z" />
+  </Icon>
+);
+export const StarIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />
+  </Icon>
+);
 export const ModulesIcon = (p: P) => (
   <Icon {...p}>
     <path d="M10 3H4v6h6V3ZM20 3h-6v6h6V3ZM10 15H4v6h6v-6ZM17 13v8M13 17h8" />

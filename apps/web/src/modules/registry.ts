@@ -1,4 +1,4 @@
-import type { GuildModule, ModuleFrame } from '@harmony/shared';
+import type { GuildModule, Message, ModuleFrame } from '@harmony/shared';
 import { appStore } from '../store/store.js';
 import { webModules } from './index.js';
 import type { ModuleStoreApi, WebModule } from './types.js';
@@ -28,6 +28,16 @@ export function enabledWebModules(
   inGuild = true,
 ): WebModule[] {
   return list.filter((module) => isModuleEnabled(modules, module.id, inGuild));
+}
+
+/** Whether one of these modules shows its data in place of the message's text. */
+export function textReplacedBy(message: Message, list: readonly WebModule[] = webModules): boolean {
+  if (!message.modules) return false;
+  return list.some((module) => {
+    const data = message.modules?.[module.id];
+    if (!module.messageDataReplacesText || data === undefined) return false;
+    return module.messageData?.safeParse(data).success ?? true;
+  });
 }
 
 /** Applies a module frame from the socket to the store; unknown or malformed frames are dropped. */

@@ -32,7 +32,7 @@ import { CommandFields, type ActiveCommand } from './CommandFields.js';
 import { EmojiPickerButton } from './EmojiPicker.js';
 import { CloseIcon, FileIcon, PaperclipIcon, PlusIcon, SendIcon, SmileIcon } from './Icons.js';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from './Menu.js';
-import { useComposerActions, useComposerDialog } from '../modules/slots.js';
+import { ComposerButtons, useComposerActions, useComposerDialog } from '../modules/slots.js';
 import { useSettings } from '../store/settings.js';
 
 const TYPING_THROTTLE_MS = 3000;
@@ -558,6 +558,14 @@ export function Composer({
             onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
+          />
+        )}
+        {canAttach && !active && (
+          <ComposerButtons
+            channelId={channelId}
+            guildId={guildId}
+            replyToId={replyTo?.id ?? null}
+            onSent={onCancelReply}
           />
         )}
         <EmojiPickerButton

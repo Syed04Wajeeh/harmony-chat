@@ -19,6 +19,17 @@ export function UserSettingsLayout() {
       ? [
           { to: '/settings/user/perks', label: 'Perks', group: 'Instance' },
           { to: '/settings/user/lobby', label: 'Lobby server', group: 'Instance' },
+          ...webModules.flatMap(({ id, adminSettingsPanel }) =>
+            adminSettingsPanel
+              ? [
+                  {
+                    to: `/settings/user/m/${id}`,
+                    label: adminSettingsPanel.label,
+                    group: 'Instance',
+                  },
+                ]
+              : [],
+          ),
         ]
       : []),
     ...webModules.flatMap((module) =>
