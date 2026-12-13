@@ -4,6 +4,12 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+Back up Postgres first: migration 0026 runs on start and only moves forward. It adds the `voice` channel kind, a per-member voice mute and the three voice permissions. Nothing visible changes until voice is installed.
+
+### Added
+
+- **Voice channels.** Click a voice channel to talk, see who is inside, who is speaking and who is muted, and keep browsing with the call in a small card. Includes microphone and speaker choice with a test, a volume per person, hold to talk, join and leave sounds, automatic reconnecting and moderator controls. It is off until you install it (`scripts/voice.sh on`, then `scripts/deploy.sh`), an admin can switch it off at any time, and it can be removed completely. See [docs/voice.md](docs/voice.md).
+
 ### Changed
 
 - **Making a theme takes three choices.** Pick a look, pick a color, and adjust brightness, color strength and corners. The whole app shows the theme while you edit, the text stays readable without any settings, and there is an Undo and a "Surprise me". Themes are shared by link or code. The full color editor and contrast checker are under Advanced, and existing themes are unchanged.

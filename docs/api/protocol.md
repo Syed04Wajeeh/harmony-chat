@@ -246,9 +246,10 @@ admins), archived channels excluded.
 
 ### `POST /api/guilds/:id/channels`
 
-Needs `create_channels`. Body `{ "name": "dev-chat", "topic"?: string (<=256), "isPrivate"?: boolean, "kind"?: "text" | "dashboard" }`
+Needs `create_channels`. Body `{ "name": "dev-chat", "topic"?: string (<=256), "isPrivate"?: boolean, "kind"?: "text" | "dashboard" | "voice" }`
 (`kind` defaults to `text`; a `dashboard` channel shows panels instead of messages and refuses
-messages with `400 dashboard_channel`);
+messages with `400 dashboard_channel`; a `voice` channel refuses them with `400 voice_channel` and
+can only be created while [voice](#voice) is on, `404 voice_off` otherwise);
 `name` matches `^[a-z0-9-]{1,32}$` and is unique within the guild. Response `201` ChannelSummary.
 A public channel appears for every member who holds `view_channel` (`channel.joined`); a private one
 is created with an @everyone deny and an allow for you, and appears for you, the owner and instance
@@ -808,6 +809,49 @@ and `-exclude` work. Matching is on whole words with no stemming. `channelId` na
 channel (not a member: empty result). Page by passing the last returned id as `before`.
 Response `200` `{ "messages": Message[], "hasMore": boolean }` (newest first, unlike history).
 Provided by the `search` module: guilds that switched it off are left out of the results.
+
+## Voice
+
+Optional and off by default; setup and behavior are in [voice.md](../voice.md). While voice is not
+installed or switched off, `GET /api/voice` answers `enabled: false` and everything else here answers
+`404 voice_off`. Humans only. `session` is a random id (`[A-Za-z0-9-]{8,64}`) that a client makes up
+per tab or window; the newest one that joins has the call.
+
+```jsonc
+// VoiceMember. canSpeak is false without speak_voice or while mutedByModerator.
+{ "userId": "7", "muted": false, "deafened": false, "canSpeak": true, "mutedByModerator": false,
+  "joinedAt": "2026-12-13T18:00:00.000Z" }
+
+// VoiceRoom. rev only grows: drop a room whose rev is lower than the one you have.
+{ "channelId": "31", "rev": 1797189705276, "members": [ { "...VoiceMember": "..." } ] }
+```
+
+| Endpoint                                         | Body or query                    | Answer                                                                                                                                                    |
+| ------------------------------------------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/voice`                                 |                                  | `{ enabled, maxPerChannel, rooms, rev }`: the voice channels you can see that have someone in them; every other one is empty as of `rev`                  |
+| `POST /api/voice/channels/:id/join`              | `{ session, muted?, deafened? }` | `{ channelId, token, canSpeak }`. `403 missing_permission`, `409 voice_channel_full` or `voice_full`, `503 voice_unreachable`, `429` after 20 in a minute |
+| `PATCH /api/voice/me`                            | `{ session, muted, deafened }`   | `204`. What the others see; the client itself stops sending sound                                                                                         |
+| `DELETE /api/voice/me?session=`                  |                                  | `204`. Leaves; does nothing if another session has the call                                                                                               |
+| `PATCH /api/voice/channels/:id/members/:userId`  | `{ muted?, channelId? }`         | `204`. Needs `moderate_voice` and a higher rank. `muted` holds in the whole server until undone. `404 not_in_voice`, `403 role_hierarchy`                 |
+| `DELETE /api/voice/channels/:id/members/:userId` |                                  | `204`. Takes them out of the call; same checks                                                                                                            |
+| `GET /api/admin/voice`                           |                                  | Instance admins: `{ installed, reachable, connected, settings: { enabled, maxPerChannel, maxTotal } }`                                                    |
+| `PATCH /api/admin/voice`                         | any of the three settings        | The same. Switching off ends every call                                                                                                                   |
+| `POST /api/voice/webhook`                        | LiveKit's signed event           | Not for clients. `401 invalid_signature`                                                                                                                  |
+
+The `token` is a LiveKit access token, valid for 60 seconds. Connect a LiveKit client to
+`wss://<origin>/livekit` with it and with no ICE servers.
+
+### Frames
+
+| Frame                                        | Sent to                  | Meaning                                                                                                     |
+| -------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `voice.members { channelId, rev, members }`  | channel subscribers      | The channel's whole member list after any change                                                            |
+| `voice.status { enabled, maxPerChannel }`    | everyone, all sessions   | An admin switched voice or changed the limit. When it turns on, fetch `GET /api/voice`                      |
+| `voice.ended { channelId, session, reason }` | the person, all sessions | The server ended that session's call: `taken_over`, `removed`, `no_access`, `channel_closed` or `voice_off` |
+| `voice.move { session, channelId }`          | the person, all sessions | A moderator moves them: join the other channel. A client that does not within 5 seconds is taken out        |
+
+Fetch `GET /api/voice` after `hello` and after a `backfill` of a voice channel; frames keep it
+current from there.
 
 ## Modules
 
