@@ -34,6 +34,7 @@ export default defineConfig({
             'roles.spec.ts',
             'customization.spec.ts',
             'profiles.spec.ts',
+            'looks.spec.ts',
             'directory.spec.ts',
             'panels.spec.ts',
             'agents.spec.ts',

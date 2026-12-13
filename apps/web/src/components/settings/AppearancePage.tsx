@@ -139,6 +139,14 @@ export function AppearancePage() {
           onChange={(reducedMotion) => set({ reducedMotion })}
         />
       </SettingsCard>
+      <SettingsCard title="People">
+        <SwitchRow
+          label="Show how other people dress up"
+          description="Their picture decorations, name styles, nameplates, card borders and effects. Turned off, everyone looks plain to you; your own look stays."
+          checked={appearance.showLooks}
+          onChange={(showLooks) => set({ showLooks })}
+        />
+      </SettingsCard>
       <SettingsCard title="Servers">
         <SwitchRow
           label="Use each server's accent color"

@@ -3,6 +3,15 @@
 @import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
 @import '@fontsource-variable/ibm-plex-sans/index.css';
 @import '@fontsource-variable/jetbrains-mono/index.css';
+/* For name styles only: a browser fetches one of these when someone on screen wears it. */
+@import '@fontsource-variable/fredoka/index.css';
+@import '@fontsource-variable/playfair-display/index.css';
+@import '@fontsource-variable/caveat/index.css';
+@import '@fontsource-variable/orbitron/index.css';
+@import '@fontsource-variable/pixelify-sans/index.css';
+@import '@fontsource/bangers/index.css';
+@import '@fontsource/righteous/index.css';
+@import '@fontsource/pirata-one/index.css';
 @import './palette.css';
 @import './tokens.css';
 @import './base.css';
@@ -18,5 +27,6 @@
 @import './roles.css';
 @import './appearance.css';
 @import './profiles.css';
+@import './looks.css';
 @import './titlebar.css';
 @import './motion.css';

@@ -1,4 +1,6 @@
-import type { PresenceStatus, User } from '@harmony/shared';
+import type { PresenceStatus, ProfileLook, User } from '@harmony/shared';
+import { Decoration } from '../looks/Decoration.js';
+import { useLook } from '../looks/useLook.js';
 
 const TONES = 7;
 
@@ -29,11 +31,17 @@ interface AvatarProps {
   /** Pixels, or the size the density setting gives avatars beside messages. */
   size?: number | 'message';
   status?: DotStatus;
+  /** What to wear instead of the person's own look; null for nothing. */
+  look?: ProfileLook | null;
 }
 
 const MESSAGE_SIZE = 'var(--message-avatar)';
+/** Below this many pixels a decoration is only clutter. */
+const DECORATED_FROM = 28;
 
-export function Avatar({ user, size = 40, status }: AvatarProps) {
+export function Avatar({ user, size = 40, status, look }: AvatarProps) {
+  const worn = useLook(user.id);
+  const decoration = (look === undefined ? worn : look)?.decoration;
   const box =
     size === 'message'
       ? { width: MESSAGE_SIZE, height: MESSAGE_SIZE, fontSize: `calc(${MESSAGE_SIZE} * 0.4)` }
@@ -46,6 +54,9 @@ export function Avatar({ user, size = 40, status }: AvatarProps) {
         <span className={`avatar-fallback tone-${String(toneFor(user.id))}`}>
           {initialsOf(user.displayName)}
         </span>
+      )}
+      {decoration && (size === 'message' || size >= DECORATED_FROM) && (
+        <Decoration id={decoration} />
       )}
       {status && <StatusDot status={status} className="avatar-status" />}
     </span>
