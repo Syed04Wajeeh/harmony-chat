@@ -177,10 +177,10 @@ test.describe.serial('bot panels', () => {
     // A second panel, driven directly through the bot API.
     await put('live', { title: 'Queue', blocks: [{ type: 'stat', label: 'Depth', value: 41 }] });
     const live = page.getByRole('article', { name: 'Queue' });
-    await expect(live.getByText('41')).toBeVisible();
+    await expect(live.getByText('41', { exact: true })).toBeVisible();
     await put('live', { title: 'Queue', blocks: [{ type: 'stat', label: 'Depth', value: 57 }] });
-    await expect(live.getByText('57')).toBeVisible();
-    await expect(live.getByText('41')).toHaveCount(0);
+    await expect(live.getByText('57', { exact: true })).toBeVisible();
+    await expect(live.getByText('41', { exact: true })).toHaveCount(0);
 
     await put('deploys', extrasView);
     await expect(page.getByRole('article', { name: 'Deploys' })).toBeVisible();
