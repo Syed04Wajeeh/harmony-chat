@@ -6,6 +6,7 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- **The agent control room works on Windows.** `harmony-agentd` listens on a named pipe there; it used to fail with `EACCES`, so the hook fell back to direct mode. Files outside the working folder are now shortened on the panels on Windows too; they were shown with their full path.
 - **Agent approvals only match commands that run.** The hook tested `HARMONY_APPROVAL_PATTERN` against the whole Bash command, so a command that merely mentioned a watched command (in an `echo`, a commit message or a heredoc) asked for approval and blocked the agent until the timeout. It now drops quoted strings and heredoc bodies and tests each `;`, `&&`, `||`, `|` or newline separated part; anchor patterns with `^`.
 
 ## [0.3.0] - 2026-10-30
