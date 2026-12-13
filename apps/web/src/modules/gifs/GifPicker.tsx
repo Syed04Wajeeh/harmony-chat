@@ -152,21 +152,23 @@ function Results({ access, query, onPick }: ResultsProps) {
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    findGifs(access, query, page, controller.signal).then(
+    let current = true;
+    findGifs(access, query, page).then(
       (result) => {
-        if (controller.signal.aborted) return;
-        setGifs((current) => {
-          const known = new Set(current?.map((gif) => gif.slug));
-          return [...(current ?? []), ...result.gifs.filter((gif) => !known.has(gif.slug))];
+        if (!current) return;
+        setGifs((shown) => {
+          const known = new Set(shown?.map((gif) => gif.slug));
+          return [...(shown ?? []), ...result.gifs.filter((gif) => !known.has(gif.slug))];
         });
         setNext(result.hasNext ? page + 1 : null);
       },
       (error: unknown) => {
-        if (!controller.signal.aborted) setProblem(problemOf(error));
+        if (current) setProblem(problemOf(error));
       },
     );
-    return () => controller.abort();
+    return () => {
+      current = false;
+    };
   }, [access, query, page, tries]);
 
   useEffect(() => {
@@ -221,11 +223,18 @@ function Categories({
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
-    const controller = new AbortController();
-    gifCategories(access, controller.signal).then(setCategories, (error: unknown) => {
-      if (!controller.signal.aborted) setProblem(problemOf(error));
-    });
-    return () => controller.abort();
+    let current = true;
+    gifCategories(access).then(
+      (result) => {
+        if (current) setCategories(result);
+      },
+      (error: unknown) => {
+        if (current) setProblem(problemOf(error));
+      },
+    );
+    return () => {
+      current = false;
+    };
   }, [access, tries]);
 
   if (problem) {

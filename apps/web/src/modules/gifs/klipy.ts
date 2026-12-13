@@ -89,9 +89,12 @@ export function toGif(raw: unknown): Gif | null {
 }
 
 const cache = new Map<string, { at: number; data: unknown }>();
+/** A request already counts against the hour, so whoever asks the same thing meanwhile shares it. */
+const running = new Map<string, Promise<unknown>>();
 
 export function clearKlipyCache(): void {
   cache.clear();
+  running.clear();
 }
 
 async function problemOf(res: Response): Promise<GifProblem> {
@@ -104,26 +107,31 @@ async function problemOf(res: Response): Promise<GifProblem> {
   return 'trouble';
 }
 
-async function get(
+function get(
   appKey: string,
   path: string,
   params: Record<string, string>,
-  { signal, fresh = false }: { signal?: AbortSignal | undefined; fresh?: boolean } = {},
+  fresh = false,
 ): Promise<unknown> {
   const query = new URLSearchParams(params).toString();
   const url = `${API}/${encodeURIComponent(appKey)}/gifs/${path}${query && `?${query}`}`;
   const hit = cache.get(url);
-  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return Promise.resolve(hit.data);
 
+  const request =
+    running.get(url) ??
+    load(url).finally(() => {
+      running.delete(url);
+    });
+  running.set(url, request);
+  return request;
+}
+
+async function load(url: string): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(url, {
-      signal: signal ?? null,
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    });
-  } catch (error) {
-    if (signal?.aborted) throw error;
+    res = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  } catch {
     throw new KlipyError('offline');
   }
   if (!res.ok) throw new KlipyError(await problemOf(res));
@@ -147,27 +155,17 @@ function country(): string | undefined {
 }
 
 /** Search results, or what is popular right now when `query` is empty. KLIPY's order is kept. */
-export async function findGifs(
-  access: ReadyAccess,
-  query: string,
-  page: number,
-  signal?: AbortSignal,
-): Promise<GifPage> {
+export async function findGifs(access: ReadyAccess, query: string, page: number): Promise<GifPage> {
   const locale = country();
   const data = object(
-    await get(
-      access.appKey,
-      query ? 'search' : 'trending',
-      {
-        ...(query && { q: query }),
-        page: String(page),
-        per_page: String(PER_PAGE),
-        content_filter: 'medium',
-        ...(access.customerId && { customer_id: access.customerId }),
-        ...(locale && { locale }),
-      },
-      { signal },
-    ),
+    await get(access.appKey, query ? 'search' : 'trending', {
+      ...(query && { q: query }),
+      page: String(page),
+      per_page: String(PER_PAGE),
+      content_filter: 'medium',
+      ...(access.customerId && { customer_id: access.customerId }),
+      ...(locale && { locale }),
+    }),
   );
   return {
     gifs: list(data['data']).flatMap((item) => toGif(item) ?? []),
@@ -175,13 +173,10 @@ export async function findGifs(
   };
 }
 
-export async function gifCategories(
-  access: ReadyAccess,
-  signal?: AbortSignal,
-): Promise<GifCategory[]> {
+export async function gifCategories(access: ReadyAccess): Promise<GifCategory[]> {
   const locale = navigator.language.replace('-', '_');
   const params: Record<string, string> = /^[a-z]{2}_[A-Z]{2}$/.test(locale) ? { locale } : {};
-  const data = object(await get(access.appKey, 'categories', params, { signal }));
+  const data = object(await get(access.appKey, 'categories', params));
   return list(data['categories']).flatMap((raw) => {
     const item = object(raw);
     const query = text(item['query']) || text(item['category']);
@@ -198,7 +193,7 @@ export async function gifCategories(
 /** Asks KLIPY for one GIF. Resolves to what is wrong with the key or the connection, or null. */
 export async function checkKey(appKey: string): Promise<GifProblem | null> {
   try {
-    await get(appKey, 'trending', { page: '1', per_page: '1' }, { fresh: true });
+    await get(appKey, 'trending', { page: '1', per_page: '1' }, true);
     return null;
   } catch (error) {
     return error instanceof KlipyError ? error.problem : 'trouble';

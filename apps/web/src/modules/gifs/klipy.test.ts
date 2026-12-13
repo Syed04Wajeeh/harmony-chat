@@ -93,7 +93,7 @@ describe('findGifs', () => {
     answer({ result: false }, 500);
     await expect(findGifs(access, 'cat', 1)).rejects.toMatchObject({ problem: 'trouble' });
     answer({ result: true, data: { data: [item()] } });
-    await findGifs(access, 'cat', 1);
+    await Promise.all([findGifs(access, 'cat', 1), findGifs(access, 'cat', 1)]);
     await findGifs(access, 'cat', 1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
