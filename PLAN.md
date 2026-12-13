@@ -44,9 +44,9 @@ Found on the untouched code (2026-12-13) and fixed:
 
 ## Step 1: Phone keyboard
 
-Today the page is told to stay full height when the keyboard opens, and a script then shrinks the app to fit. The likely cause of the jump is the browser scrolling the page before the script catches up. That has to be confirmed on a real phone, because desktop emulation has no real keyboard.
+The page was told to stay full height when the keyboard opens, the browser slid it up, and a script then moved the app back. Settings pages had no correction at all.
 
-Work: reproduce it, keep the header still, move only the composer, keep the newest message visible, and do the same for dialogs and search.
+Done: on Android the browser now shrinks the page itself. On iPhone the field is kept out of Safari's way at the moment of focus, so it does not slide the page, and the app fits the part above the keyboard. Browser tests imitate both, but no test browser has a real keyboard, so your iPhone (Harmony on the home screen) is the real check.
 
 **You check, on your phone:** tap the message box, type several lines, open the emoji picker, close the keyboard. The channel header never leaves the screen.
 
@@ -193,11 +193,11 @@ Every screen on desktop, phone and the desktop app. Keyboard and screen reader c
 
 | Before step | Question                                                                               | Recommendation                            |
 | ----------- | -------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 1           | Which phone and browser shows the keyboard bug? Is it installed to the home screen?    | None, I need this from you                |
+| 1           | Which phone and browser shows the keyboard bug? Is it installed to the home screen?    | Answered: iPhone, on the home screen      |
 | 3           | Which of the two visual directions?                                                    | Shown as mockups at that step             |
 | 8           | Is it fine for GIF searches to go straight from each person's browser to the provider? | Yes, with KLIPY, off until a key is added |
-| 9           | What machine hosts Harmony, and how many people would be in a call at once?            | LiveKit on the same machine, then measure |
-| 9           | Does everyone who would join a call use Tailscale?                                     | Assumed yes, as sign-in needs it today    |
+| 9           | What machine hosts Harmony, and how many people would be in a call at once?            | Answered: home server, 16 GB, up to 6     |
+| 9           | Does everyone who would join a call use Tailscale?                                     | Answered: yes                             |
 
 ## Not included
 
