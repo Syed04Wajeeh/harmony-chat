@@ -10,6 +10,7 @@ export function AppearanceEffects() {
   const appearance = useSettings((state) => state.settings.appearance);
   const customThemes = useSettings((state) => state.themes);
   const safeMode = useSettings((state) => state.safeMode);
+  const preview = useSettings((state) => state.preview);
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
   const guildAccent = useApp((state) => {
     const channel = state.activeChannelId ? state.channels[state.activeChannelId] : undefined;
@@ -17,9 +18,9 @@ export function AppearanceEffects() {
   });
 
   useEffect(() => {
-    applyAppearance(appearance, { customThemes, prefersDark, safeMode, guildAccent });
+    applyAppearance(appearance, { customThemes, prefersDark, safeMode, guildAccent, preview });
     if (!safeMode) cacheAppearance(appearance, customThemes);
-  }, [appearance, customThemes, prefersDark, safeMode, guildAccent]);
+  }, [appearance, customThemes, prefersDark, safeMode, guildAccent, preview]);
 
   const showAvatars = useSettings((state) => state.settings.behavior.showAvatars);
   useEffect(() => {

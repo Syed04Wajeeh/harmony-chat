@@ -6,7 +6,7 @@ Everything people and admins can change in Harmony, and where it is documented.
 
 | What                 | Where                                   | Details                                                                                                        |
 | -------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Themes               | Settings > User > Themes                | [theming](theming.md): eight presets, custom themes, share strings                                             |
+| Themes               | Settings > User > Themes                | [theming](theming.md): eight presets, your own themes, sharing                                                 |
 | Display and behavior | Settings > User > Display / Behavior    | density, panels, text size, fonts, clock, Enter to send                                                        |
 | Custom CSS           | Settings > User > Advanced              | [theming](theming.md), [threat model](security/trust-model.md#custom-css)                                      |
 | Profile              | Settings > User > Profile               | avatar (cropped square, or reset to the Tailscale picture), banner color or image, accent color, pronouns, bio |

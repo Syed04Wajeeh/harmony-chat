@@ -41,9 +41,62 @@ test('a preset is applied, persisted across reloads and reaches a second session
   await Promise.all([first.close(), second.close(), third.close()]);
 });
 
+test('a theme is made in three choices, shown live, saved, reopened and shared', async ({
+  browser,
+}) => {
+  const run = Date.now().toString(36);
+  const [context, page] = await sign(browser, `maker-${run}@example.com`);
+  await page.goto('/settings/user/themes');
+  await page.getByRole('button', { name: 'Make a theme' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Make a theme' })).toBeVisible();
+  // Nothing technical on the way: no color codes and no contrast numbers.
+  await expect(page.locator('.editor-controls')).not.toContainText(/#[0-9a-f]{3,8}|WCAG|contrast/i);
+
+  await page.getByRole('button', { name: 'Candy' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByRole('button', { name: 'Violet' }).click();
+  const violet = await rootVar(page, '--color-bg-canvas');
+  await page.getByRole('slider', { name: 'Color' }).fill('10');
+  await expect.poll(() => rootVar(page, '--color-bg-canvas')).not.toBe(violet);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => rootVar(page, '--color-bg-canvas')).toBe(violet);
+
+  await page.getByRole('textbox', { name: 'Name' }).fill('Grape');
+  await page.getByRole('button', { name: 'Save and use' }).click();
+  await expect(page).toHaveURL(/\/settings\/user\/themes\/[0-9a-f-]{36}$/);
+
+  // Reopened from the server: the same choices are selected and the app still wears it.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Candy' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('slider', { name: 'Color' })).toHaveValue('7');
+  expect(await rootVar(page, '--color-bg-canvas')).toBe(violet);
+
+  // Leaving without saving brings the saved theme back.
+  await page.getByRole('button', { name: 'Black', exact: true }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.goto('/settings/user/themes');
+  await expect(page.getByRole('button', { name: 'Using Grape' })).toBeVisible();
+  expect(await rootVar(page, '--color-bg-canvas')).toBe(violet);
+
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Edit Grape' }).click();
+  await page.getByRole('button', { name: 'Copy link to share' }).click();
+  await expect(page.getByText('Link copied')).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const [friend, theirs] = await sign(browser, `friend-${run}@example.com`);
+  await theirs.goto(link);
+  await expect(theirs.getByRole('heading', { level: 1, name: 'Shared theme' })).toBeVisible();
+  await expect(theirs.getByRole('textbox', { name: 'Name' })).toHaveValue('Grape');
+  await theirs.getByRole('button', { name: 'Save and use' }).click();
+  await expect(theirs).toHaveURL(/\/settings\/user\/themes\/[0-9a-f-]{36}$/);
+  await expect.poll(() => rootVar(theirs, '--color-bg-canvas')).toBe(violet);
+  await Promise.all([context.close(), friend.close()]);
+});
+
 test('the theme editor warns about a bad combination and auto-fixes it', async ({ browser }) => {
   const [context, page] = await sign(browser, `editor-${Date.now().toString(36)}@example.com`);
   await page.goto('/settings/user/themes/new?from=harmony-dark');
+  await page.getByRole('button', { name: 'Advanced: change every color' }).click();
   await expect(page.getByText('Every pair reaches AA.')).toBeVisible();
 
   await page.getByRole('textbox', { name: 'Muted value' }).fill('#2f2e2b');

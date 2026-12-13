@@ -12,7 +12,7 @@ Self-hosted team chat: servers, channels, DMs, roles, polls, bots and webhooks, 
   <tr>
     <td><img src="docs/screenshots/desktop-light-channel.png" alt="Light theme"><br><sub>Light theme</sub></td>
     <td><img src="docs/screenshots/mobile-channel.png" alt="Mobile layout" width="200"><br><sub>Phone layout</sub></td>
-    <td><img src="docs/screenshots/desktop-theme-editor.png" alt="Theme editor with contrast checker"><br><sub>Theme editor and contrast checker</sub></td>
+    <td><img src="docs/screenshots/desktop-theme-maker.png" alt="Making a theme"><br><sub>Making a theme from a look and a color</sub></td>
     <td><img src="docs/screenshots/desktop-roles.png" alt="Role editor"><br><sub>Roles</sub></td>
   </tr>
   <tr>
@@ -87,7 +87,7 @@ Roles have positions and per-channel overwrites. One pure function resolves them
 
 ### Customization
 
-Themes are validated data over an allowlist of tokens, with a contrast checker that can fix colors for you. Custom CSS is opt-in and sanitized on both the server and the client. There are also profiles, custom emoji, server branding and perks an admin can grant ([customization](docs/customization.md), [theming](docs/theming.md)).
+Make a theme by picking a look and a color; Harmony works out the rest and keeps the text readable. Themes are validated data over an allowlist of tokens, and every color can still be set by hand. Custom CSS is opt-in and sanitized on both the server and the client. There are also profiles, custom emoji, server branding and perks an admin can grant ([customization](docs/customization.md), [theming](docs/theming.md)).
 
 ### Desktop app
 
@@ -195,7 +195,7 @@ Then open http://localhost:5173. In development a `dev_login=name@example.com` c
 
 | Command                 | Covers                                                                                                                                                                                            | Count                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `pnpm test:unit`        | Pure logic, permissions, theme and CSS sanitizing, SSRF rules, the web store and components (Vitest, Testing Library), desktop page                                                               | 1257 (732 server, 282 web, 27 desktop, 153 mcp, 63 homelab bot) |
+| `pnpm test:unit`        | Pure logic, permissions, theme and CSS sanitizing, SSRF rules, the web store and components (Vitest, Testing Library), desktop page                                                               | 1266 (732 server, 291 web, 27 desktop, 153 mcp, 63 homelab bot) |
 | `pnpm test:integration` | Real Postgres, Redis and nginx via Testcontainers (needs Docker): migrations, REST, the hub with two instances, webhooks, bots, the worker, modules                                               | 472                                                             |
 | `pnpm test:e2e`         | Playwright against the dev stack: two users, mobile drawer and long-press sheet, uploads, polls, roles, profiles, webhooks, bots; needs `playwright install chromium`                             | specs in `apps/web/e2e`, run in CI                              |
 | `pnpm load:test`        | k6 and Node scripts against an isolated two-instance stack (`pnpm load:up` first, `pnpm load:down` after); also `pnpm load:failover`. Steps: [docs/performance.md](docs/performance.md#reproduce) | see [performance](docs/performance.md)                          |

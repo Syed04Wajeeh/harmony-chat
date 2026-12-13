@@ -1,15 +1,12 @@
 import {
-  accentTokens,
   composite,
   contrastLevel,
   contrastRatio,
   ensureContrast,
   parseColor,
   toHex,
-  type ColorToken,
   type ContrastLevel,
   type Rgba,
-  type ThemeBase,
   type ThemeTokens,
 } from '@harmony/shared';
 
@@ -225,17 +222,6 @@ export function autoFixContrast(tokens: ThemeTokens, target = 4.5): ThemeTokens 
     fixed[check.foreground] = toHex(ensureContrast(foreground, backgrounds, target));
   }
   return fixed;
-}
-
-/** Applies a new accent and re-derives the colors that depend on it. */
-export function withAccent(tokens: ThemeTokens, base: ThemeBase, hex: string): ThemeTokens {
-  const accent = parseColor(hex);
-  const panel = color(tokens, 'color-bg-panel');
-  const raised = color(tokens, 'color-bg-raised');
-  if (!accent || !panel || !raised) return tokens;
-  return { ...tokens, ...accentTokens(accent, base, [panel, raised]) } satisfies Partial<
-    Record<ColorToken, string>
-  >;
 }
 
 /** `#rrggbb` for a native color input (which cannot hold an alpha channel). */

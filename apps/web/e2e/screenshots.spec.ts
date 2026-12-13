@@ -691,6 +691,10 @@ test.describe('customization', () => {
         device,
         '/settings/user/themes/new?from=harmony-dark',
       );
+      await editor.page.getByRole('heading', { level: 1, name: 'Make a theme' }).waitFor();
+      await editor.page.waitForTimeout(400);
+      await editor.page.screenshot({ path: shot(`${prefix}-theme-maker`) });
+      await editor.page.getByRole('button', { name: 'Advanced: change every color' }).click();
       await editor.page.getByRole('textbox', { name: 'Muted value' }).fill('#2f2e2b');
       await editor.page.getByText(/below AA and may be hard to read/).waitFor();
       await editor.page.waitForTimeout(400);

@@ -1,34 +1,32 @@
 import {
   MAX_THEME_NAME_LENGTH,
-  PRESET_THEMES,
   ThemeInput,
   exportTheme,
   findPreset,
-  isValidTokenValue,
   type CustomTheme,
   type ThemeBase,
   type ThemeTokens,
 } from '@harmony/shared';
-import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api } from '../../api/client.js';
 import { completeTokens } from '../../lib/appearance.js';
+import { checkContrast } from '../../lib/themeEditor.js';
 import {
-  ACCENT_SWATCHES,
-  RADIUS_FIELDS,
-  TOKEN_GROUPS,
-  autoFixContrast,
-  checkContrast,
-  keepAlpha,
-  toInputHex,
-  withAccent,
-  type TokenField,
-} from '../../lib/themeEditor.js';
+  makeTheme,
+  readRecipe,
+  readThemeHash,
+  themeLink,
+  withLook,
+  type Recipe,
+} from '../../lib/themeMaker.js';
+import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 import { attempt } from '../../store/actions.js';
 import { useSettings } from '../../store/settings.js';
 import { useUi } from '../../store/ui.js';
 import { ConfirmDialog } from '../Overlay.js';
-import { RangeField, Segmented } from './controls.js';
+import { AdvancedThemeControls } from './appearance/AdvancedThemeControls.js';
+import { SimpleThemeControls } from './appearance/SimpleThemeControls.js';
 import { ChatPreview } from './appearance/ThemePreview.js';
 import { SettingsCard, SettingsPage } from './SettingsLayout.js';
 
@@ -36,149 +34,140 @@ interface Draft {
   name: string;
   base: ThemeBase;
   tokens: ThemeTokens;
+  recipe: Recipe;
+  /** The colors came from `recipe`, so changing a choice loses nothing. */
+  made: boolean;
 }
 
-function ColorField({
-  field,
-  value,
-  onChange,
-}: {
-  field: TokenField;
-  value: string | undefined;
-  onChange: (value: string) => void;
-}) {
-  const [text, setText] = useState<string | null>(null);
-  const invalid = text !== null && !isValidTokenValue(field.token, text.trim());
-  return (
-    <div className="color-field" data-invalid={invalid || undefined}>
-      <input
-        type="color"
-        aria-label={`${field.label} color picker`}
-        value={toInputHex(value)}
-        onChange={(event) => {
-          setText(null);
-          onChange(keepAlpha(value, event.target.value));
-        }}
-      />
-      <span className="color-field-label">
-        <span>{field.label}</span>
-        {field.hint && <small>{field.hint}</small>}
-      </span>
-      <input
-        type="text"
-        className="color-text"
-        aria-label={`${field.label} value`}
-        aria-invalid={invalid}
-        spellCheck={false}
-        value={text ?? value ?? ''}
-        onChange={(event) => {
-          setText(event.target.value);
-          if (isValidTokenValue(field.token, event.target.value.trim())) {
-            onChange(event.target.value.trim());
-          }
-        }}
-        onBlur={() => setText(null)}
-      />
-    </div>
-  );
+const UNDO_LIMIT = 50;
+/** Dragging a slider or typing is one step for Undo. */
+const SAME_STEP_MS = 800;
+
+const firstRecipe = withLook(
+  { look: 'night', color: '#5fb89a', brightness: 0, strength: 0, corners: 0 },
+  'night',
+);
+
+function draftOf(name: string, theme: { base: ThemeBase; tokens: ThemeTokens }): Draft {
+  const tokens = completeTokens(theme);
+  const { recipe, exact } = readRecipe({ base: theme.base, tokens });
+  return { name, base: theme.base, tokens, recipe, made: exact };
 }
 
-function ContrastPanel({ tokens, onFix }: { tokens: ThemeTokens; onFix: () => void }) {
-  const results = checkContrast(tokens);
-  const failing = results.filter((result) => result.level === 'fail');
+function MissingTheme({ title, children }: { title: string; children: string }) {
   return (
-    <SettingsCard
-      title="Contrast"
-      description="WCAG 2.2 ratios for the pairs the interface relies on. AA needs 4.5:1 for text, AAA needs 7:1."
-    >
-      <ul className="contrast-list">
-        {results.map(({ check, ratio, level }) => (
-          <li key={check.id} data-level={level} data-contrast={check.id}>
-            <span
-              className="contrast-sample"
-              aria-hidden="true"
-              style={{ background: tokens['color-bg-panel'] }}
-            >
-              <i
-                style={{
-                  color: tokens[check.foreground],
-                  background: tokens[check.backgrounds[0] ?? 'color-bg-panel'],
-                }}
-              >
-                Aa
-              </i>
-            </span>
-            <span className="contrast-label">{check.label}</span>
-            <span className="contrast-ratio">{ratio.toFixed(1)}:1</span>
-            <span className="contrast-badge" data-level={level}>
-              {level === 'fail' ? 'Fail' : level}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="contrast-summary" role="status">
-        {failing.length === 0 ? (
-          <p>Every pair reaches AA.</p>
-        ) : (
-          <p className="contrast-warning">
-            {failing.length === 1 ? '1 pair is' : `${String(failing.length)} pairs are`} below AA
-            and may be hard to read: {failing.map((r) => r.check.label.toLowerCase()).join(', ')}.
-          </p>
-        )}
-        <button type="button" className="button" disabled={failing.length === 0} onClick={onFix}>
-          Auto-fix
-        </button>
-      </div>
-    </SettingsCard>
+    <SettingsPage title={title} back="/settings/user/themes">
+      <p className="settings-lead">
+        {children} <Link to="/settings/user/themes">Back to themes</Link>
+      </p>
+    </SettingsPage>
   );
 }
 
 export function ThemeEditorPage() {
   const { ref = 'new' } = useParams();
   const [params] = useSearchParams();
+  const { hash } = useLocation();
   const themes = useSettings((state) => state.themes);
-  const existing = ref === 'new' ? undefined : themes.find((theme) => theme.id === ref);
-  if (ref !== 'new' && !existing) {
+
+  if (ref !== 'new') {
+    const existing = themes.find((theme) => theme.id === ref);
+    if (!existing) {
+      return (
+        <MissingTheme title="Theme not found">That theme does not exist any more.</MissingTheme>
+      );
+    }
     return (
-      <SettingsPage title="Theme not found" back="/settings/user/themes">
-        <p className="settings-lead">
-          That theme does not exist any more. <Link to="/settings/user/themes">Back to themes</Link>
-        </p>
-      </SettingsPage>
+      <Editor key={ref} existing={existing} initial={() => draftOf(existing.name, existing)} />
     );
   }
-  const preset = findPreset(params.get('from') ?? '') ?? PRESET_THEMES[0];
-  const source = existing ?? preset;
-  // Remount for a different theme so the draft starts from it.
+
+  const shared = readThemeHash(hash);
+  if (shared && !shared.ok) {
+    return (
+      <MissingTheme title="Theme link">
+        This link does not hold a theme. Ask for it again, and copy all of it.
+      </MissingTheme>
+    );
+  }
+  const preset = findPreset(params.get('from') ?? '');
+  // Remount for a different starting point so the draft starts from it.
   return (
-    <Editor key={existing?.id ?? `new-${source?.id ?? ''}`} existing={existing} source={source} />
+    <Editor
+      key={`new ${preset?.id ?? ''} ${hash}`}
+      shared={shared !== null}
+      initial={() =>
+        shared
+          ? draftOf(shared.theme.name, shared.theme)
+          : preset
+            ? draftOf(`My ${preset.name}`.slice(0, MAX_THEME_NAME_LENGTH), preset)
+            : { name: 'My theme', ...makeTheme(firstRecipe), recipe: firstRecipe, made: true }
+      }
+    />
   );
 }
 
 function Editor({
   existing,
-  source,
+  shared = false,
+  initial,
 }: {
-  existing: CustomTheme | undefined;
-  source: { name: string; base: ThemeBase; tokens: ThemeTokens } | undefined;
+  existing?: CustomTheme;
+  shared?: boolean;
+  initial: () => Draft;
 }) {
   const navigate = useNavigate();
   const update = useSettings((state) => state.update);
   const setThemes = useSettings((state) => state.setThemes);
-  const start: Draft = {
-    name: existing ? existing.name : `${source?.name ?? 'My'} copy`.slice(0, MAX_THEME_NAME_LENGTH),
-    base: source?.base ?? 'dark',
-    tokens: source ? completeTokens(source) : {},
-  };
-  const [draft, setDraft] = useState<Draft>(start);
+  const setPreview = useSettings((state) => state.setPreview);
+  const [start, setStart] = useState(initial);
+  const [draft, setDraft] = useState(start);
+  const [undo, setUndo] = useState<Draft[]>([]);
+  const lastStep = useRef({ control: '', at: 0 });
+  // A theme someone tuned by hand opens where those colors can be seen and changed.
+  const [advanced, setAdvanced] = useState(!start.made && (existing !== undefined || shared));
+  // On a phone it would cover the choices, and the page itself already shows the theme.
+  const isDesktop = useIsDesktop();
+  const [previewOpen, setPreviewOpen] = useState(isDesktop || advanced);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const share = useRef<HTMLTextAreaElement>(null);
 
-  const setToken = (token: keyof ThemeTokens, value: string) =>
-    setDraft((current) => ({ ...current, tokens: { ...current.tokens, [token]: value } }));
-  const input = ThemeInput.safeParse({ name: draft.name, base: draft.base, tokens: draft.tokens });
-  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+  /** `control` names a slider or text field, whose changes in quick succession undo together. */
+  function change(next: Draft, control = '') {
+    const now = Date.now();
+    const same =
+      control !== '' &&
+      control === lastStep.current.control &&
+      now - lastStep.current.at < SAME_STEP_MS;
+    lastStep.current = { control, at: now };
+    if (!same) setUndo((steps) => [...steps, draft].slice(-UNDO_LIMIT));
+    setDraft(next);
+  }
+
+  function undoStep() {
+    const previous = undo.at(-1);
+    if (!previous) return;
+    lastStep.current = { control: '', at: 0 };
+    setUndo(undo.slice(0, -1));
+    setDraft(previous);
+  }
+
+  // The whole app wears the draft, unless colors set by hand would make it hard to get out.
+  const { base, tokens } = draft;
+  const readable = useMemo(
+    () => checkContrast(tokens).every((result) => result.level !== 'fail'),
+    [tokens],
+  );
+  useEffect(() => {
+    setPreview(readable ? { base, tokens } : null);
+  }, [base, tokens, readable, setPreview]);
+  useEffect(() => () => setPreview(null), [setPreview]);
+
+  const input = ThemeInput.safeParse({ name: draft.name, base, tokens });
+  const dirty =
+    draft.name !== start.name ||
+    base !== start.base ||
+    JSON.stringify(tokens) !== JSON.stringify(start.tokens);
 
   async function save(mode: 'update' | 'new', use: boolean) {
     if (!input.success) return;
@@ -194,7 +183,8 @@ function Editor({
     const others = useSettings.getState().themes.filter((theme) => theme.id !== saved.id);
     setThemes([...others, saved].sort((a, b) => a.createdAt.localeCompare(b.createdAt)));
     if (use) update({ appearance: { themeId: saved.id } });
-    useUi.getState().pushToast('Theme saved', 'info');
+    setStart(draft);
+    useUi.getState().pushToast(use ? 'Saved. You are using it now.' : 'Theme saved', 'info');
     if (!existing || mode === 'new')
       void navigate(`/settings/user/themes/${saved.id}`, { replace: true });
   }
@@ -210,152 +200,82 @@ function Editor({
     void navigate('/settings/user/themes', { replace: true });
   }
 
-  async function copy() {
-    const text = exportTheme(draft);
-    try {
-      await navigator.clipboard.writeText(text);
-      useUi.getState().pushToast('Theme string copied', 'info');
-    } catch {
-      share.current?.select();
-    }
-  }
-
-  const radius = (token: 'radius-panel' | 'radius-card' | 'radius-control') =>
-    Number.parseFloat(draft.tokens[token] ?? '0');
-
+  const title = existing ? 'Edit theme' : shared ? 'Shared theme' : 'Make a theme';
   return (
-    <SettingsPage title={existing ? 'Edit theme' : 'New theme'} back="/settings/user/themes">
+    <SettingsPage title={title} back="/settings/user/themes">
       <div className="theme-editor">
-        <details className="editor-preview" open>
+        <details
+          className="editor-preview"
+          open={previewOpen}
+          onToggle={(event) => setPreviewOpen(event.currentTarget.open)}
+        >
           <summary>Preview</summary>
           <ChatPreview theme={draft} />
         </details>
 
         <div className="editor-controls">
-          <SettingsCard title="Theme">
+          {advanced ? (
+            <>
+              <div className="editor-switch">
+                <p>Every color, set by hand.</p>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => {
+                    const { recipe, exact } = readRecipe(draft);
+                    setDraft({ ...draft, recipe, made: exact });
+                    setAdvanced(false);
+                  }}
+                >
+                  Back to simple
+                </button>
+              </div>
+              <AdvancedThemeControls
+                theme={draft}
+                onChange={(theme, control) =>
+                  change({ ...draft, base: theme.base, tokens: theme.tokens, made: false }, control)
+                }
+              />
+            </>
+          ) : (
+            <SimpleThemeControls
+              recipe={draft.recipe}
+              note={
+                !draft.made &&
+                existing && (
+                  <p className="settings-lead" role="note">
+                    This theme has colors set by hand. Changing something here replaces them; Undo
+                    brings them back.
+                  </p>
+                )
+              }
+              onChange={(recipe, control) =>
+                change({ ...draft, ...makeTheme(recipe), recipe, made: true }, control)
+              }
+            />
+          )}
+
+          <SettingsCard title={advanced ? 'Name and share' : '4. Name it'}>
             <label className="field">
               <span>Name</span>
               <input
                 value={draft.name}
                 maxLength={MAX_THEME_NAME_LENGTH}
-                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                onChange={(event) => change({ ...draft, name: event.target.value }, 'name')}
               />
             </label>
-            <div className="field">
-              <span>Base</span>
-              <Segmented
-                legend="Base"
-                name="theme-base"
-                options={['dark', 'light'] as const}
-                labels={{ dark: 'Dark', light: 'Light' }}
-                value={draft.base}
-                onChange={(base) => setDraft({ ...draft, base })}
-              />
-              <small className="field-hint">
-                Sets browser chrome and form controls. Colors below do the real work.
-              </small>
-            </div>
+            <ShareTheme theme={{ name: draft.name.trim() || 'Theme', base, tokens }} />
           </SettingsCard>
 
-          <SettingsCard
-            title="Accent"
-            description="Pick one color and the related shades are worked out for you."
-          >
-            <div className="swatches" role="group" aria-label="Accent quick picker">
-              {ACCENT_SWATCHES.map((hex) => (
-                <button
-                  key={hex}
-                  type="button"
-                  className="swatch"
-                  style={{ background: hex }}
-                  aria-label={`Accent ${hex}`}
-                  aria-pressed={draft.tokens['color-accent']?.toLowerCase() === hex}
-                  onClick={() =>
-                    setDraft({ ...draft, tokens: withAccent(draft.tokens, draft.base, hex) })
-                  }
-                />
-              ))}
-              <label className="swatch swatch-custom">
-                <input
-                  type="color"
-                  aria-label="Custom accent"
-                  value={toInputHex(draft.tokens['color-accent'])}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      tokens: withAccent(draft.tokens, draft.base, event.target.value),
-                    })
-                  }
-                />
-              </label>
-            </div>
-          </SettingsCard>
-
-          <ContrastPanel
-            tokens={draft.tokens}
-            onFix={() => setDraft({ ...draft, tokens: autoFixContrast(draft.tokens) })}
-          />
-
-          {TOKEN_GROUPS.map((group) => (
-            <SettingsCard key={group.id} title={group.title}>
-              <div className="color-grid">
-                {group.fields.map((field) => (
-                  <ColorField
-                    key={field.token}
-                    field={field}
-                    value={draft.tokens[field.token]}
-                    onChange={(value) => setToken(field.token, value)}
-                  />
-                ))}
-              </div>
-            </SettingsCard>
-          ))}
-
-          <SettingsCard title="Shape" description="Corner roundness across the interface.">
-            {RADIUS_FIELDS.map(({ token, label, max }) => (
-              <RangeField
-                key={token}
-                label={label}
-                min={0}
-                max={max}
-                step={1}
-                value={radius(token)}
-                format={(value) => `${String(value)}px`}
-                onChange={(value) => setToken(token, `${String(value)}px`)}
-              />
-            ))}
-            <RangeField
-              label="Avatars"
-              min={0}
-              max={50}
-              step={1}
-              value={Number.parseFloat(draft.tokens['avatar-shape'] ?? '30')}
-              format={(value) =>
-                value >= 50 ? 'Circle' : value === 0 ? 'Square' : `${String(value)}%`
-              }
-              onChange={(value) => setToken('avatar-shape', `${String(value)}%`)}
-            />
-          </SettingsCard>
-
-          <SettingsCard
-            title="Share"
-            description="Copy this string to give the theme to someone else. They import it from the themes page."
-          >
-            <textarea
-              ref={share}
-              className="code-input"
-              readOnly
-              rows={4}
-              aria-label="Theme string"
-              value={exportTheme(draft)}
-              onFocus={(event) => event.currentTarget.select()}
-            />
-            <div className="modal-actions">
-              <button type="button" className="button" onClick={() => void copy()}>
-                Copy theme string
-              </button>
-            </div>
-          </SettingsCard>
+          {!advanced && (
+            <button
+              type="button"
+              className="button button-ghost editor-advanced"
+              onClick={() => setAdvanced(true)}
+            >
+              Advanced: change every color
+            </button>
+          )}
 
           <div className="save-bar">
             {existing && (
@@ -370,12 +290,12 @@ function Editor({
             <button
               type="button"
               className="button button-ghost"
-              disabled={!dirty}
-              onClick={() => setDraft(start)}
+              disabled={undo.length === 0}
+              onClick={undoStep}
             >
-              {existing ? 'Revert changes' : 'Reset to preset'}
+              Undo
             </button>
-            {existing && (
+            {advanced && existing && (
               <button
                 type="button"
                 className="button"
@@ -385,14 +305,16 @@ function Editor({
                 Save as new
               </button>
             )}
-            <button
-              type="button"
-              className="button"
-              disabled={busy || !input.success || (!!existing && !dirty)}
-              onClick={() => void save('update', false)}
-            >
-              {existing ? 'Save' : 'Save theme'}
-            </button>
+            {advanced && (
+              <button
+                type="button"
+                className="button"
+                disabled={busy || !input.success || (!!existing && !dirty)}
+                onClick={() => void save('update', false)}
+              >
+                Save
+              </button>
+            )}
             <button
               type="button"
               className="button button-primary"
@@ -414,5 +336,53 @@ function Editor({
         onConfirm={() => void remove()}
       />
     </SettingsPage>
+  );
+}
+
+function ShareTheme({ theme }: { theme: ThemeInput }) {
+  /** Shown to copy by hand when the browser refuses clipboard access. */
+  const [manual, setManual] = useState<string | null>(null);
+  async function copy(text: string, done: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setManual(null);
+      useUi.getState().pushToast(done, 'info');
+    } catch {
+      setManual(text);
+    }
+  }
+  return (
+    <>
+      <div className="share-actions">
+        <button
+          type="button"
+          className="button"
+          onClick={() => void copy(themeLink(theme, window.location.origin), 'Link copied')}
+        >
+          Copy link to share
+        </button>
+        <button
+          type="button"
+          className="button button-ghost"
+          onClick={() => void copy(exportTheme(theme), 'Code copied')}
+        >
+          Copy as code
+        </button>
+      </div>
+      <small className="field-hint">
+        The link works for people on this Harmony. The code works on any Harmony.
+      </small>
+      {manual !== null && (
+        <textarea
+          className="code-input"
+          readOnly
+          autoFocus
+          rows={4}
+          aria-label="Copy this"
+          value={manual}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      )}
+    </>
   );
 }

@@ -4,6 +4,10 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Changed
+
+- **Making a theme takes three choices.** Pick a look, pick a color, and adjust brightness, color strength and corners. The whole app shows the theme while you edit, the text stays readable without any settings, and there is an Undo and a "Surprise me". Themes are shared by link or code. The full color editor and contrast checker are under Advanced, and existing themes are unchanged.
+
 ### Fixed
 
 - **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.

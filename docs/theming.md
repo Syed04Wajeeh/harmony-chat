@@ -127,11 +127,18 @@ so components need no changes and the no-color-literal rule still holds for comp
 - **Custom themes** live in `user_themes` (20 per user) and are managed under Settings, Themes. A
   theme missing tokens falls back to its base's values. Validation (server and client) accepts
   colors as hex, `rgb()` or `hsl()` and radius lengths in fixed ranges, nothing else.
-- **Editor**: grouped color controls with hex text, an accent quick picker that re-derives the
-  accent family, radius sliders, a live preview built from the real chat components, and a contrast
-  checker (WCAG ratios, AA/AAA badges, "Auto-fix" nudges failing foregrounds to AA).
-- **Sharing**: Copy theme string gives compact JSON (`{"v":1,"name":...,"base":...,"tokens":{...}}`);
-  Import validates it exactly like a theme built in the editor.
+- **Editor**: pick a look, a color and three sliders (brightness, color, corners). `makeTheme` in
+  `apps/web/src/lib/themeMaker.ts` works out every token from those choices and keeps the checked
+  text pairs at WCAG AA. The choices are not stored: `readRecipe` recovers them from the saved
+  colors. While editing, the whole app wears the draft, as long as it passes the contrast checks;
+  nothing is saved until Save.
+- **Advanced** (in the editor): every color with hex text, corner sliders and the contrast checker
+  (WCAG ratios, AA/AAA badges, "Auto-fix" nudges failing foregrounds to AA). Themes tuned by hand
+  open here.
+- **Sharing**: a link (`/settings/user/themes/new#theme=...`, for people on the same instance; the
+  theme is in the fragment, so it is never sent to the server) or a code, which is compact JSON
+  (`{"v":1,"name":...,"base":...,"tokens":{...}}`). Both are validated exactly like a theme built
+  in the editor, and opening one saves nothing.
 
 ```ts
 import { applyAppearance, resolveTheme } from './lib/appearance';
