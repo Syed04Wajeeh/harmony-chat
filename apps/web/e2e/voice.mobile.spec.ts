@@ -20,11 +20,18 @@ const PHONE = {
   viewport: { width: 390, height: 844 },
 };
 
+const LAPTOP = {
+  viewport: { width: 1280, height: 800 },
+  deviceScaleFactor: 1,
+  isMobile: false,
+  hasTouch: false,
+};
+
 test('joining, talking and leaving on a phone', async ({ browser }) => {
   await setVoice(true);
   const { guildId, logins, text } = await createWorld(['Ada', 'Grace']);
   const ada = await openAs(browser, logins[0] ?? '', `/channels/${guildId}/${text.id}`, PHONE);
-  const grace = await openAs(browser, logins[1] ?? '', `/channels/${guildId}/${text.id}`);
+  const grace = await openAs(browser, logins[1] ?? '', `/channels/${guildId}/${text.id}`, LAPTOP);
   await grace.getByRole('link', { name: 'lounge' }).click();
   await expect(callBar(grace)).toContainText('In a call');
 
@@ -37,7 +44,10 @@ test('joining, talking and leaving on a phone', async ({ browser }) => {
   await expect.poll(() => loudest(ada), { timeout: 20_000 }).toBeGreaterThan(0.05);
   await expect.poll(() => loudest(grace), { timeout: 20_000 }).toBeGreaterThan(0.05);
 
-  await ada.getByRole('button', { name: /^Grace: / }).tap();
+  await ada
+    .getByRole('main')
+    .getByRole('button', { name: /^Grace: / })
+    .tap();
   await expect(ada.getByRole('dialog', { name: 'Grace' })).toBeVisible();
   await ada.getByRole('switch', { name: 'Mute for me' }).tap();
   await ada.getByRole('button', { name: 'Close' }).tap();

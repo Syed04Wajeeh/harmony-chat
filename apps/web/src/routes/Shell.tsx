@@ -127,10 +127,7 @@ export function Shell() {
       ) : (
         <DrawerLayout left={nav} right={members}>
           <main className="main-pane">
-            <VoiceBar
-              variant="strip"
-              hideFor={activeChannel?.kind === 'voice' ? activeChannel.id : undefined}
-            />
+            <VoiceBar variant="strip" channelOnScreen={activeChannel?.id ?? null} />
             {main}
           </main>
         </DrawerLayout>

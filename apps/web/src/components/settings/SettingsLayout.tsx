@@ -70,7 +70,6 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
         )}
         {(desktop || !atRoot) && (
           <main className="settings-main">
-            <VoiceBar variant="strip" />
             <Outlet />
           </main>
         )}
@@ -84,6 +83,7 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
           {desktop && <span aria-hidden="true">ESC</span>}
         </button>
       </div>
+      <VoiceBar variant="strip" />
       <Toasts />
     </div>
   );

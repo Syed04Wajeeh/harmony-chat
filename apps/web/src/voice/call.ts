@@ -9,7 +9,6 @@ import {
   isFinal,
   joinMessage,
   LOST_TOO_LONG,
-  micMessage,
   micProblem,
   UNREACHABLE,
   UNSUPPORTED,
@@ -290,7 +289,6 @@ export class CallController {
         if (!current() || useVoice.getState().call?.state !== 'connected') return;
         const problem = micProblem(error);
         useVoice.setState({ micProblem: problem });
-        useUi.getState().pushToast(micMessage(problem));
         void this.report();
       },
     });

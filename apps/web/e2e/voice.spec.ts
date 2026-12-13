@@ -74,13 +74,13 @@ test.describe('with a media server', () => {
     const phone = await openAs(browser, logins[0] ?? '', path);
     await phone.getByRole('link', { name: 'games' }).click();
     await expect(callBar(phone)).toContainText('In a call');
-    await expect(callBar(laptop)).toContainText('You joined from another device');
+    await expect(laptop.getByText('You joined from another device')).toBeVisible();
     await expect(occupants(phone, 'games')).toHaveText(['Ada']);
 
-    await callBar(laptop).getByRole('button', { name: 'Use this device' }).click();
+    await laptop.getByRole('button', { name: 'Use this device' }).click();
     await expect(callBar(laptop)).toContainText('In a call');
-    await expect(callBar(phone)).toContainText('You joined from another device');
-    await callBar(phone).getByRole('button', { name: 'Close' }).click();
+    await expect(phone.getByText('You joined from another device')).toBeVisible();
+    await phone.getByRole('button', { name: 'Close' }).click();
     await expect(callBar(phone)).toHaveCount(0);
   });
 
@@ -126,17 +126,17 @@ test.describe('with a media server', () => {
       .first()
       .click();
     await ada.getByRole('button', { name: 'Take out of the call' }).click();
-    await expect(callBar(grace)).toContainText('A moderator took you out of the call.');
+    await expect(grace.getByText('A moderator took you out of the call.')).toBeVisible();
     await expect(occupants(ada, 'games')).toHaveCount(0);
 
-    await callBar(grace).getByRole('button', { name: 'Join again' }).click();
+    await grace.getByRole('button', { name: 'Join again' }).click();
     await expect(callBar(grace)).toContainText('In a call');
   });
 
   test('push to talk sends sound only while the key is held', async ({ browser }) => {
     const { guildId, logins, text } = await createWorld(['Ada', 'Grace']);
     const ada = await openAs(browser, logins[0] ?? '', '/settings/user/voice');
-    await ada.getByText('Only while I hold a key').click();
+    await ada.getByText('Hold to talk', { exact: true }).click();
     await ada.getByRole('button', { name: /^Key to hold/ }).click();
     await ada.keyboard.press('F8');
     await expect(ada.getByRole('button', { name: 'Key to hold: F8. Change it' })).toBeVisible();
@@ -150,15 +150,13 @@ test.describe('with a media server', () => {
     await expect(grace.locator('audio')).toHaveCount(1);
     await expect.poll(() => loudest(grace), { timeout: 20_000 }).toBeLessThan(SILENCE);
     await ada.keyboard.down('F8');
-    await expect(callBar(ada).getByRole('button', { name: 'The others hear you' })).toBeVisible();
+    await expect(ada.getByRole('button', { name: 'The others hear you' })).toBeVisible();
     expect(await loudest(grace)).toBeGreaterThan(0.05);
     await ada.keyboard.up('F8');
     await ada.waitForTimeout(500);
     expect(await loudest(grace)).toBeLessThan(SILENCE);
 
-    const button = await callBar(ada)
-      .getByRole('button', { name: /Hold to talk/ })
-      .boundingBox();
+    const button = await ada.getByRole('button', { name: /Hold to talk/ }).boundingBox();
     if (!button) throw new Error('No button to hold');
     await ada.mouse.move(button.x + 20, button.y + 20);
     await ada.mouse.down();
@@ -184,12 +182,12 @@ test.describe('with a media server', () => {
       await page.getByRole('link', { name: 'lounge' }).click();
       await expect(callBar(page)).toContainText('In a call');
     }
-    await expect(callBar(ada)).toContainText('Your microphone is blocked.');
+    await expect(ada.getByText('Your microphone is blocked.')).toBeVisible();
     await expect(grace.getByRole('button', { name: 'Ada: Muted' }).first()).toBeVisible();
     await expect.poll(() => loudest(ada), { timeout: 20_000 }).toBeGreaterThan(0.05);
-    await callBar(ada).getByRole('button', { name: 'Try again' }).click();
+    await ada.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => loudest(grace), { timeout: 20_000 }).toBeGreaterThan(0.05);
-    await expect(callBar(ada)).not.toContainText('blocked');
+    await expect(ada.getByText(/microphone is blocked/)).toHaveCount(0);
   });
 
   test('a lost connection comes back by itself', async ({ browser }) => {

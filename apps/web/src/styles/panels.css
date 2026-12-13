@@ -632,7 +632,13 @@
 }
 
 .kind-option input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
   margin-top: 3px;
+  padding: 0;
+  box-shadow: none;
   accent-color: var(--color-accent);
 }
 

@@ -16,11 +16,16 @@ export interface Prefs {
   volumes: Record<string, number>;
 }
 
+/** Easy to find, and not a key that writes something, so it also works while typing. */
+const PUSH_KEY = /Mac/.test(navigator.userAgent)
+  ? { code: 'AltRight', label: 'Right Option' }
+  : { code: 'ControlRight', label: 'Right Ctrl' };
+
 const DEFAULTS: Prefs = {
   inputId: '',
   outputId: '',
   mode: 'open',
-  pushKey: { code: 'Backquote', label: '`' },
+  pushKey: PUSH_KEY,
   sounds: true,
   keepAwake: true,
   volumes: {},

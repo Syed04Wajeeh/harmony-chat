@@ -107,7 +107,7 @@ export function VoiceAdminPage() {
         </SettingsCard>
       )}
       {info?.installed && (
-        <>
+        <div className="voice-settings">
           <SettingsCard title="Voice">
             <SwitchRow
               label="Voice channels"
@@ -135,7 +135,7 @@ export function VoiceAdminPage() {
               <Limits info={info} save={save} />
             </SettingsCard>
           )}
-        </>
+        </div>
       )}
       <ConfirmDialog
         open={confirming}

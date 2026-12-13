@@ -29,7 +29,7 @@ export const HeadphonesOffIcon = (p: IconProps) => (
   </Icon>
 );
 export const HangUpIcon = (p: IconProps) => (
-  <Icon {...p}>
+  <Icon {...p} fill="currentColor">
     <path d="M3 15v-1c0-1.6.8-2.7 2.2-3.4a15 15 0 0 1 13.6 0c1.4.7 2.2 1.8 2.2 3.4v1a1.5 1.5 0 0 1-1.8 1.5l-2.5-.5a1.5 1.5 0 0 1-1.2-1.5v-1.7a11 11 0 0 0-7 0v1.7a1.5 1.5 0 0 1-1.2 1.5l-2.5.5A1.5 1.5 0 0 1 3 15z" />
   </Icon>
 );

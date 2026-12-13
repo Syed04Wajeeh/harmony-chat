@@ -15,20 +15,22 @@ export const STATE_TEXT: Record<CallState, string> = {
 
 interface Props {
   variant: 'card' | 'strip';
-  /** The room on screen has the same controls, only bigger. */
-  hideFor?: string | undefined;
+  /** The voice channel itself has the same controls and messages, only bigger. */
+  channelOnScreen?: string | null;
 }
 
 /**
  * Stays in view wherever the person goes while a call runs: a card above their name in the side
  * bar, or a strip across the top where there is no side bar.
  */
-export function VoiceBar({ variant, hideFor }: Props) {
+export function VoiceBar({ variant, channelOnScreen = null }: Props) {
   const current = useVoice((state) => state.call);
   const channel = useApp((state) => (current ? state.channels[current.channelId] : undefined));
-  if (!current || current.channelId === hideFor) return null;
+  if (!current) return null;
   const ended = current.state === 'ended';
   const strip = variant === 'strip';
+  const shown = current.channelId === channelOnScreen;
+  if (shown && (strip || ended)) return null;
   return (
     <section className={`voice-bar voice-bar-${variant}`} aria-label="Voice call">
       <div className="voice-bar-top">
@@ -66,8 +68,12 @@ export function VoiceBar({ variant, hideFor }: Props) {
               <DeafenButton className="button" text />
             </div>
           )}
-          <TalkButton />
-          <CallTrouble />
+          {!shown && (
+            <>
+              <TalkButton />
+              <CallTrouble />
+            </>
+          )}
         </>
       )}
     </section>

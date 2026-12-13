@@ -135,17 +135,19 @@ function MicTest({ onTested }: { onTested: () => void }) {
   );
 }
 
-const nameOfKey = (event: { key: string; code: string }) =>
-  event.key === ' '
-    ? 'Space'
-    : event.key === 'Dead' || event.key === 'Unidentified'
-      ? event.code
-      : event.key.length === 1
-        ? event.key.toUpperCase()
-        : event.code
-            .replace(/(Left|Right)$/, ' ($1)')
-            .toLowerCase()
-            .replace(/^./, (c) => c.toUpperCase());
+const MODIFIERS: Record<string, string> = {
+  Control: 'Ctrl',
+  Shift: 'Shift',
+  Alt: /Mac/.test(navigator.userAgent) ? 'Option' : 'Alt',
+  Meta: /Mac/.test(navigator.userAgent) ? 'Command' : 'Windows key',
+};
+
+function nameOfKey({ key, code }: { key: string; code: string }): string {
+  const [, modifier, side] = /^(Control|Shift|Alt|Meta)(Left|Right)$/.exec(code) ?? [];
+  if (modifier && side) return `${side} ${MODIFIERS[modifier] ?? modifier}`;
+  if (key === ' ') return 'Space';
+  return key.length === 1 ? key.toUpperCase() : code;
+}
 
 function PushKey() {
   const label = usePrefs((prefs) => prefs.pushKey.label);
@@ -188,77 +190,81 @@ export function VoiceSettingsPage() {
       <p className="settings-lead">
         Your microphone and sound in voice channels. Saved on this device only.
       </p>
-      <SettingsCard title="Microphone">
-        <DevicePicker
-          label="Microphone"
-          kind="audioinput"
-          devices={devices}
-          value={prefs.inputId}
-          onChange={(inputId) => updatePrefs({ inputId })}
-        />
-        {unnamed && (
-          <p className="settings-card-description">
-            Run the test once to see the names of your microphones and speakers here.
-          </p>
-        )}
-        <MicTest onTested={() => setTests((count) => count + 1)} />
-      </SettingsCard>
-      <SettingsCard title="Speaker">
-        {canPickOutput() ? (
+      <div className="voice-settings">
+        <SettingsCard title="Microphone">
           <DevicePicker
-            label="Speaker or headphones"
-            kind="audiooutput"
+            label="Microphone"
+            kind="audioinput"
             devices={devices}
-            value={prefs.outputId}
-            onChange={(outputId) => updatePrefs({ outputId })}
+            value={prefs.inputId}
+            onChange={(inputId) => updatePrefs({ inputId })}
           />
-        ) : (
-          <p className="settings-card-description">
-            This browser always uses the speaker your system has selected.
-          </p>
-        )}
-        <div>
-          <button type="button" className="button" onClick={() => void chime('test')}>
-            Play a test sound
-          </button>
-        </div>
-        <SwitchRow
-          label="Join and leave sounds"
-          description="Two soft notes when someone enters or leaves your voice channel."
-          checked={prefs.sounds}
-          onChange={(sounds) => updatePrefs({ sounds })}
-        />
-      </SettingsCard>
-      <SettingsCard title="When the others hear you">
-        <Segmented
-          legend="When the others hear you"
-          name="voice-mode"
-          options={['open', 'push'] as const}
-          labels={{ open: 'Always, until I mute', push: 'Only while I hold a key' }}
-          value={prefs.mode}
-          onChange={(mode) => updatePrefs({ mode })}
-        />
-        {prefs.mode === 'push' && (
-          <>
-            {!touch && <PushKey />}
+          {unnamed && (
             <p className="settings-card-description">
-              {touch
-                ? 'A "Hold to talk" button appears during a call.'
-                : 'Works while the Harmony window is in front. You can also hold the "Hold to talk" button with the mouse. A letter or symbol key does nothing while you type a message.'}
+              Run the test once to see the names of your microphones and speakers here.
             </p>
-          </>
-        )}
-      </SettingsCard>
-      {touch && 'wakeLock' in navigator && (
-        <SettingsCard title="Phone">
+          )}
+          <MicTest onTested={() => setTests((count) => count + 1)} />
+        </SettingsCard>
+        <SettingsCard title="Speaker">
+          {canPickOutput() ? (
+            <DevicePicker
+              label="Speaker or headphones"
+              kind="audiooutput"
+              devices={devices}
+              value={prefs.outputId}
+              onChange={(outputId) => updatePrefs({ outputId })}
+            />
+          ) : (
+            <p className="settings-card-description">
+              This browser always uses the speaker your system has selected.
+            </p>
+          )}
+          <div>
+            <button type="button" className="button" onClick={() => void chime('test')}>
+              Play a test sound
+            </button>
+          </div>
           <SwitchRow
-            label="Keep the screen on during a call"
-            description="Some phones stop the microphone when the screen locks."
-            checked={prefs.keepAwake}
-            onChange={(keepAwake) => updatePrefs({ keepAwake })}
+            label="Join and leave sounds"
+            description="Two soft notes when someone enters or leaves your voice channel."
+            checked={prefs.sounds}
+            onChange={(sounds) => updatePrefs({ sounds })}
           />
         </SettingsCard>
-      )}
+        <SettingsCard title="When the others hear you">
+          <Segmented
+            legend="When the others hear you"
+            name="voice-mode"
+            options={['open', 'push'] as const}
+            labels={{ open: 'Always', push: 'Hold to talk' }}
+            value={prefs.mode}
+            onChange={(mode) => updatePrefs({ mode })}
+          />
+          {prefs.mode === 'open' ? (
+            <p className="settings-card-description">The others hear you until you press Mute.</p>
+          ) : (
+            <>
+              {!touch && <PushKey />}
+              <p className="settings-card-description">
+                {touch
+                  ? 'The others hear you only while you press the "Hold to talk" button that appears during a call.'
+                  : 'The others hear you only while you hold the key and the Harmony window is in front. You can also hold the "Hold to talk" button with the mouse. A letter or symbol key does nothing while you type a message.'}
+              </p>
+            </>
+          )}
+        </SettingsCard>
+        {touch && 'wakeLock' in navigator && (
+          <SettingsCard title="Phone">
+            <SwitchRow
+              label="Keep the screen on during a call"
+              description="Some phones stop the microphone when the screen locks."
+              checked={prefs.keepAwake}
+              onChange={(keepAwake) => updatePrefs({ keepAwake })}
+            />
+          </SettingsCard>
+        )}
+      </div>
     </SettingsPage>
   );
 }

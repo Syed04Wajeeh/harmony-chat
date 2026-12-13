@@ -44,7 +44,7 @@ export function ChannelSidebar({ guildId, activeChannelId }: Props) {
       ) : (
         <GuildChannels guildId={guildId} activeChannelId={activeChannelId} />
       )}
-      {desktop && <VoiceBar variant="card" />}
+      {desktop && <VoiceBar variant="card" channelOnScreen={activeChannelId} />}
       <UserPanel />
     </aside>
   );
