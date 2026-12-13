@@ -6,6 +6,7 @@ export * from './css.js';
 export * from './embeds.js';
 export * from './emoji.js';
 export * from './health.js';
+export * from './look.js';
 export * from './mentions.js';
 export * from './modules.js';
 export * from './modules/gifs.js';

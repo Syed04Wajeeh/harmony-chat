@@ -27,6 +27,8 @@ const appearanceShape = {
   messageFont: z.enum(MESSAGE_FONTS),
   useGuildAccent: z.boolean(),
   reducedMotion: z.enum(REDUCED_MOTION),
+  /** Whether other people's decorations, name styles, nameplates and effects are shown. */
+  showLooks: z.boolean(),
   customCssEnabled: z.boolean(),
   customCss: CustomCss,
 };
@@ -62,6 +64,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   messageFont: 'manrope',
   useGuildAccent: true,
   reducedMotion: 'system',
+  showLooks: true,
   customCssEnabled: false,
   customCss: '',
 };

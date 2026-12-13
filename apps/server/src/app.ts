@@ -382,7 +382,7 @@ export async function buildApp({
       });
       await api.register(userRoutes, { users, presence, profiles });
       await api.register(profileRoutes, { profiles, emoji });
-      await api.register(perkRoutes, { perks });
+      await api.register(perkRoutes, { perks, profiles });
       await api.register(settingsRoutes, { settings: new SettingsService(db, events, perks) });
       await api.register(guildRoutes, { guilds, channels });
       await api.register(inviteCardRoutes, { cards: inviteCards });

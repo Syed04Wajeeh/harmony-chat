@@ -2,7 +2,9 @@ import type { Redis } from 'ioredis';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import {
   isStatusExpired,
+  PLAIN_LOOK,
   parseCustomEmoji,
+  readLook,
   statusExpiry,
   userTopic,
   type DirectoryUser,
@@ -84,14 +86,18 @@ export class ProfileService {
     return rows.map((row) => row.user_id);
   }
 
-  private summary(row: ProfileRow | undefined, hasPerks: boolean): ProfileSummary {
+  private summary(row: ProfileRow | undefined, explicit: ReadonlySet<string>): ProfileSummary {
     const expired = row ? isStatusExpired(row.status_expires_at) : false;
     return {
       accentColor: row?.accent_color ?? null,
       statusEmoji: expired ? null : (row?.status_emoji ?? null),
       statusText: expired ? null : (row?.status_text ?? null),
       statusExpiresAt: expired ? null : (row?.status_expires_at?.toISOString() ?? null),
-      hasPerks,
+      hasPerks: explicit.size > 0,
+      look:
+        this.perks.defaults.has('profile_styles') || explicit.has('profile_styles')
+          ? readLook(row?.look)
+          : null,
     };
   }
 
@@ -103,12 +109,14 @@ export class ProfileService {
       this.db.selectFrom('user_profiles').selectAll().where('user_id', 'in', ids).execute(),
       this.db
         .selectFrom('user_perks')
-        .select('user_id')
-        .distinct()
+        .select(['user_id', 'perk'])
         .where('user_id', 'in', ids)
         .execute(),
     ]);
-    const withPerks = new Set(granted.map((row) => row.user_id));
+    const perksOf = new Map<string, Set<string>>();
+    for (const { user_id, perk } of granted) {
+      perksOf.set(user_id, (perksOf.get(user_id) ?? new Set()).add(perk));
+    }
     const expired = rows.filter((row) => isStatusExpired(row.status_expires_at));
     if (expired.length > 0) {
       void this.clearExpired(expired.map((row) => row.user_id))
@@ -118,11 +126,12 @@ export class ProfileService {
     const byUser = new Map(rows.map((row) => [row.user_id, row]));
     const result: Record<string, ProfileSummary> = {};
     for (const id of ids) {
-      const summary = this.summary(byUser.get(id), withPerks.has(id));
+      const summary = this.summary(byUser.get(id), perksOf.get(id) ?? new Set());
       if (
         summary.accentColor !== null ||
         summary.statusEmoji !== null ||
         summary.statusText !== null ||
+        summary.look !== null ||
         summary.hasPerks
       ) {
         result[id] = summary;
@@ -215,13 +224,14 @@ export class ProfileService {
       }
     }
     const profile: Profile = {
-      ...this.summary(row, explicit.length > 0),
+      ...this.summary(row, new Set(explicit)),
       userId: targetId,
       avatarUrl: user.avatar_url,
       providerAvatarUrl: user.provider_avatar_url,
       avatarOverridden: user.avatar_overridden,
       bannerUrl: urlOf(row?.banner_attachment_id),
       bannerColor: row?.banner_color ?? null,
+      bannerColorEnd: row?.banner_color_end ?? null,
       bio: row?.bio ?? null,
       pronouns: row?.pronouns ?? null,
       perks: explicit,
@@ -250,7 +260,8 @@ export class ProfileService {
   }
 
   async update(user: DirectoryUser, body: UpdateProfileBody): Promise<void> {
-    const set: Partial<Omit<ProfileRow, 'user_id' | 'updated_at'>> = {};
+    const set: Partial<Omit<ProfileRow, 'user_id' | 'updated_at' | 'look'>> = {};
+    let look: string | undefined;
     let avatar: { url: string | null; overridden: boolean } | undefined;
 
     if (body.avatarAttachmentId !== undefined) {
@@ -288,6 +299,14 @@ export class ProfileService {
       set.banner_attachment_id = body.bannerAttachmentId;
     }
     if (body.bannerColor !== undefined) set.banner_color = body.bannerColor;
+    if (body.bannerColorEnd !== undefined) set.banner_color_end = body.bannerColorEnd;
+    if (body.look !== undefined) {
+      const adds = Object.values(body.look ?? {}).some((value) => value !== null);
+      if (adds && !(await this.perks.has(user.id, 'profile_styles'))) {
+        throw perkRequired('Dressing up your profile needs the profile styles perk.');
+      }
+      look = JSON.stringify(body.look ?? PLAIN_LOOK);
+    }
     if (body.accentColor !== undefined) set.accent_color = body.accentColor;
     if (body.bio !== undefined) set.bio = body.bio || null;
     if (body.pronouns !== undefined) set.pronouns = body.pronouns || null;
@@ -319,8 +338,15 @@ export class ProfileService {
     await this.db.transaction().execute(async (trx) => {
       await trx
         .insertInto('user_profiles')
-        .values({ ...set, user_id: user.id })
-        .onConflict((oc) => oc.column('user_id').doUpdateSet({ ...set, updated_at: sql`now()` }))
+        .values({ ...set, ...(look && { look }), user_id: user.id })
+        .onConflict((oc) =>
+          oc.column('user_id').doUpdateSet({
+            ...set,
+            // Two quick picks are two requests: each changes only its own part.
+            ...(look && { look: sql`user_profiles.look || ${look}::jsonb` }),
+            updated_at: sql`now()`,
+          }),
+        )
         .execute();
       if (avatar) {
         await trx
@@ -367,7 +393,7 @@ export class ProfileService {
     const payload = JSON.stringify({
       type: 'user.updated',
       user: toDirectoryUser(row),
-      profile: summaries[userId] ?? this.summary(undefined, false),
+      profile: summaries[userId] ?? this.summary(undefined, new Set()),
     });
     for (let i = 0; i < audience.length; i += PUBLISH_BATCH) {
       const pipeline = this.redis.pipeline();
