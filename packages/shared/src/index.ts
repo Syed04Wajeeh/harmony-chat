@@ -7,6 +7,7 @@ export * from './emoji.js';
 export * from './health.js';
 export * from './mentions.js';
 export * from './modules.js';
+export * from './modules/gifs.js';
 export * from './modules/polls.js';
 export * from './panels.js';
 export * from './permissions.js';
