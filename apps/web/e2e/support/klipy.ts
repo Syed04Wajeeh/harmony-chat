@@ -89,6 +89,8 @@ export class FakeKlipy {
   /** Requests to the API, without the key: `trending`, `search cat`, `categories`. */
   readonly calls: string[] = [];
   readonly files: string[] = [];
+  /** Addresses of pages that were given away; KLIPY should not learn where this server is. */
+  readonly referrers: string[] = [];
   mode: 'ok' | 'limit' | 'offline' | 'down' = 'ok';
 
   private constructor() {}
@@ -99,6 +101,12 @@ export class FakeKlipy {
     const fake = new FakeKlipy();
 
     await context.route(/^https:\/\/([\w-]+\.)*klipy\.(com|co)\//, (route) => route.abort());
+    context.on('request', (request) => {
+      const referrer = request.headers()['referer'];
+      if (referrer && new URL(request.url()).hostname.endsWith('klipy.com')) {
+        fake.referrers.push(referrer);
+      }
+    });
     await context.route('https://api.klipy.com/**', async (route) => {
       const url = new URL(route.request().url());
       const [, , , key, kind, action = ''] = url.pathname.split('/');

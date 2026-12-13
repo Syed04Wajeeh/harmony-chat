@@ -151,6 +151,7 @@ test('find a GIF, send it, and the other person sees it play', async ({ browser 
     expect(Math.round(box?.width ?? 0)).toBe(300);
     expect(Math.round(box?.height ?? 0)).toBe(300);
   }
+  expect([...alice.klipy.referrers, ...bob.klipy.referrers]).toEqual([]);
   // Own GIFs cannot be edited, and the reply shows what was answered.
   const sent = page.locator('li.message').last();
   await sent.hover();
