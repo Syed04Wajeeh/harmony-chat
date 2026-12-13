@@ -8,7 +8,8 @@ const view = (n: number): PanelView => ({
   blocks: [{ type: 'stat', label: 'n', value: n }],
 });
 
-function fakeApi(options: { limit?: number } = {}) {
+function fakeApi(options: { limit?: number; now?: () => number } = {}) {
+  const now = options.now ?? Date.now;
   const puts: { key: string; n: number; at: number }[] = [];
   const deletes: string[] = [];
   const panels = new Set<string>();
@@ -23,7 +24,7 @@ function fakeApi(options: { limit?: number } = {}) {
         }
         panels.add(key);
         const block = v.blocks[0];
-        puts.push({ key, n: block?.type === 'stat' ? Number(block.value) : -1, at: Date.now() });
+        puts.push({ key, n: block?.type === 'stat' ? Number(block.value) : -1, at: now() });
         return Promise.resolve({} as never);
       },
       deletePanel: (_channelId: string, key: string) => {
@@ -37,8 +38,14 @@ function fakeApi(options: { limit?: number } = {}) {
 
 describe('PanelSync', () => {
   it('writes a panel at most once per interval and the last state wins', async () => {
-    const fake = fakeApi();
-    const sync = new PanelSync(fake.api, { minIntervalMs: 100, gapMs: 0 });
+    // Writes are stamped with the time the sync last read, so a stall in between does not count.
+    let read = 0;
+    const fake = fakeApi({ now: () => read });
+    const sync = new PanelSync(fake.api, {
+      minIntervalMs: 100,
+      gapMs: 0,
+      now: () => (read = Date.now()),
+    });
     const started = Date.now();
     for (let i = 1; i <= 50; i += 1) {
       sync.set('c', 'cc-a', () => view(i));
