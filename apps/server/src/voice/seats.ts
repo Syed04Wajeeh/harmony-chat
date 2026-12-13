@@ -17,6 +17,10 @@ export const Seat = z.object({
   deafened: z.boolean(),
   canSpeak: z.boolean(),
   mutedByModerator: z.boolean(),
+  // Defaults, because seats from before an update are still there after it.
+  camera: z.boolean().default(false),
+  screen: z.boolean().default(false),
+  watching: z.array(z.string()).default([]),
   joinedAt: z.string(),
 });
 export type Seat = z.infer<typeof Seat>;
