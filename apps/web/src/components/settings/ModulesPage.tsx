@@ -65,7 +65,7 @@ export function ModulesPage() {
   }, [guildId]);
 
   return (
-    <SettingsPage title="Modules" back={`/settings/server/${guildId}`}>
+    <SettingsPage title="Features" back={`/settings/server/${guildId}`}>
       <p className="settings-lead">
         Turn features on or off for this server. Anything switched off disappears for everyone in
         it, and anything already posted stays where it is.

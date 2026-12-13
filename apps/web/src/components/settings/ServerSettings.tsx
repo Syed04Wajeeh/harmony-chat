@@ -34,15 +34,21 @@ export function ServerSettingsLayout() {
       subtitle={guild.name}
       base={base}
       items={[
-        ...(access.has('manage_guild') ? [{ to: `${base}/overview`, label: 'Overview' }] : []),
-        ...(access.has('manage_roles') ? [{ to: `${base}/roles`, label: 'Roles' }] : []),
-        { to: `${base}/members`, label: 'Members' },
-        ...(access.has('manage_emoji') ? [{ to: `${base}/emoji`, label: 'Emoji' }] : []),
+        ...(access.has('manage_guild')
+          ? [{ to: `${base}/overview`, label: 'Overview', group: 'Server' }]
+          : []),
+        ...(access.has('manage_roles')
+          ? [{ to: `${base}/roles`, label: 'Roles', group: 'People' }]
+          : []),
+        { to: `${base}/members`, label: 'Members', group: 'People' },
+        ...(access.has('manage_emoji')
+          ? [{ to: `${base}/emoji`, label: 'Emoji', group: 'Server' }]
+          : []),
         ...(access.has('manage_guild')
           ? [
-              { to: `${base}/modules`, label: 'Modules' },
-              { to: `${base}/integrations`, label: 'Integrations', group: 'Apps' },
-              { to: `${base}/bots`, label: 'Bots', group: 'Apps' },
+              { to: `${base}/modules`, label: 'Features', group: 'Server' },
+              { to: `${base}/integrations`, label: 'Integrations', group: 'Bots and connections' },
+              { to: `${base}/bots`, label: 'Bots', group: 'Bots and connections' },
             ]
           : []),
       ]}

@@ -46,7 +46,7 @@ export function AdvancedAppearancePage() {
   }
 
   return (
-    <SettingsPage title="Advanced" back="/settings/user">
+    <SettingsPage title="Custom CSS" back="/settings/user">
       <p className="settings-lead">
         Custom CSS restyles Harmony for you only. It is off until you turn it on, and you can always
         recover by opening Harmony with <code>?safe</code> at the end of the address.
