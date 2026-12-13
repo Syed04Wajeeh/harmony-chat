@@ -68,6 +68,10 @@ Built with the browser's own animation features, following the Modern Web Guidan
 
 Work: before any code, two mockups of the main chat screen to choose between. Then spacing, type, icons, hover and focus states, empty states and error messages across the server list, channel list, chat, composer, member list, profile card and settings. Settings are regrouped in plain words, with developer and admin pages kept apart.
 
+**Chosen:** look B. The member list is closed by default on it, so a members button in the channel header opens and closes it, and Harmony remembers which you prefer.
+
+Also fix: oversized radio buttons in the Create channel dialog on phones.
+
 The target is the ease and familiarity of Discord with Harmony's own look, not a copy of its artwork or branding.
 
 From the Stitch repo we take the parts that suit an app used all day (restrained color, clear hierarchy, touch targets of at least 44 px). Its marketing-page advice, such as constantly looping animation, is left out.
@@ -77,6 +81,8 @@ From the Stitch repo we take the parts that suit an app used all day (restrained
 ## Step 4: Agent dashboard
 
 Today every session and every subagent is its own large card. One session with four subagents makes five cards that repeat the same facts, led by tool-call counts and session ids.
+
+The main place to check agents is the desktop, so the layout is designed for that first.
 
 New design:
 
@@ -109,6 +115,8 @@ New design, with the real app as the live preview:
 3. **Adjust** with two or three sliders, such as darkness and color strength.
 
 Readability is fixed automatically, with no ratios shown. "Surprise me", undo and sharing by link or code are included. The full editor and custom CSS stay under "Advanced", and existing themes keep working.
+
+Built on `step-6-themes`, waiting for your check.
 
 **You check:** make a theme you like in under a minute.
 
@@ -144,6 +152,8 @@ Yes, a Discord-style GIF picker is possible, with conditions. Tenor's public API
 | Ads                            | Optional                           | Not checked                      |
 | May our server relay requests? | Only with written approval         | No                               |
 
+Tailscale does not get in the way: GIFs come from the provider over each person's normal internet connection, not through your server. If no provider works out, this step is dropped.
+
 **Privacy consequence:** because relaying is restricted, each person's browser contacts the provider directly. It sees their IP address and search words, and the key is visible to signed-in users.
 
 Work: a picker with trending, search, categories and favorites, GIFs that pause off screen, and the required attribution. It is a module that stays off until an admin adds a key.
@@ -153,6 +163,8 @@ Work: a picker with trending, search, categories and favorites, GIFs that pause 
 ## Step 9: Voice channels
 
 Recommended engine: **LiveKit**, an open-source media server (Apache 2.0) that you host. Each person sends one stream to the server, which passes it on. Connecting everyone directly to each other needs no server, but gets heavy on each device as the group grows.
+
+**Your setup:** a home server with 16 GB of memory and an NVIDIA 1650, at most about 6 people, all on Tailscale. LiveKit passes streams on and does not use the graphics card.
 
 **Off switch, in three layers:**
 
@@ -178,6 +190,8 @@ Before building the interface, a one-day trial proves that two devices can talk 
 Work: camera tiles, screen or window sharing with sound where the browser allows it, a focused view, full screen, pop-out, quality choices, and a viewer list. Video is only sent to people who are watching, and an admin sets the highest quality.
 
 Limits: phone browsers generally cannot share their screen, though they can watch. Sound capture varies by browser and system.
+
+Screen sharing has its own off switch, and is put on hold if it is too heavy for your server. The likely limit is the server's upload speed, not its processor.
 
 Load is measured on your host and written down, so the limits come from real numbers.
 
