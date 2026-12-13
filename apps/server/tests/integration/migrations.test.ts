@@ -136,6 +136,10 @@ describe('migrations', () => {
     const video = await createMigrator(db).migrateDown();
     expect(video.error).toBeUndefined();
     expect(await grants()).not.toContain('share_video');
+    const looks = await createMigrator(db).migrateDown();
+    expect(looks.error).toBeUndefined();
+    expect(looks.results?.[0]?.migrationName).toBe('0027_profile_looks');
+
     const voice = await createMigrator(db).migrateDown();
     expect(voice.error).toBeUndefined();
     expect(await tables(db)).not.toContain('instance_settings');
