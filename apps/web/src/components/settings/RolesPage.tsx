@@ -7,6 +7,7 @@ import { permissionGroups, permissionLabel } from '../../lib/permissions.js';
 import { ROLE_PALETTE, parseHex, toHex } from '../../lib/roleColor.js';
 import { attempt, loadGuildMembers, loadGuildModules, loadRoles } from '../../store/actions.js';
 import { useApp } from '../../store/store.js';
+import { useVoice } from '../../store/voice.js';
 import { Avatar } from '../Avatar.js';
 import { ChevronDownIcon, PlusIcon } from '../Icons.js';
 import { ConfirmDialog } from '../Overlay.js';
@@ -84,9 +85,10 @@ function PermissionToggles({
   access: Access;
   disabled: boolean;
 }) {
+  const voiceOn = useVoice((state) => state.enabled);
   return (
     <>
-      {permissionGroups(modules).map((group) => (
+      {permissionGroups(modules, { hide: voiceOn ? [] : ['voice'] }).map((group) => (
         <fieldset key={group.title} className="permission-group">
           <legend>{group.title}</legend>
           {group.items.map((item) => {

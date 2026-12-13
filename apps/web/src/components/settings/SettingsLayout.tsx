@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Link, Navigate, NavLink, Outlet, useMatch, useNavigate } from 'react-router';
 import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 import { ArrowLeftIcon, ChevronRightIcon, CloseIcon } from '../Icons.js';
+import { VoiceBar } from '../../voice/index.js';
 import { Toasts } from '../Toasts.js';
 
 export interface SettingsNavItem {
@@ -69,6 +70,7 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
         )}
         {(desktop || !atRoot) && (
           <main className="settings-main">
+            <VoiceBar variant="strip" />
             <Outlet />
           </main>
         )}

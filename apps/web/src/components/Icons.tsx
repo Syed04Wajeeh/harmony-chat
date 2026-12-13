@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from 'react';
 
-function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
+export function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
   return (
     <svg
       width="20"
@@ -20,7 +20,8 @@ function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: Reac
   );
 }
 
-type P = SVGProps<SVGSVGElement>;
+export type IconProps = SVGProps<SVGSVGElement>;
+type P = IconProps;
 
 export const HashIcon = (p: P) => (
   <Icon {...p}>
@@ -33,6 +34,11 @@ export const DashboardIcon = (p: P) => (
     <rect x="13" y="4" width="7" height="5" rx="1.5" />
     <rect x="13" y="11" width="7" height="9" rx="1.5" />
     <rect x="4" y="14" width="7" height="6" rx="1.5" />
+  </Icon>
+);
+export const SpeakerIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
   </Icon>
 );
 export const FeedIcon = (p: P) => (

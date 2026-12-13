@@ -15,6 +15,7 @@ import { useProfiles } from './profiles.js';
 import { loadSettings, useSettings } from './settings.js';
 import { appStore } from './store.js';
 import { useUi } from './ui.js';
+import { routeVoiceFrame } from './voice.js';
 
 /** Frames after which what the user may do could have changed. */
 const PERMISSION_FRAMES = new Set<string>([
@@ -146,6 +147,7 @@ export function startDispatcher(realtime: RealtimeClient = getRealtime()): () =>
       useProfiles.getState().emojiUpdated(frame.guildId, frame.emoji);
     }
     appStore.getState().applyFrame(frame);
+    routeVoiceFrame(frame);
     // The server joined this socket to the user's presence topics before `hello`, so a snapshot
     // fetched now plus the batches that follow cannot miss a change. Who can see whom also changes
     // with guild and DM membership, and when someone leaves a guild the user is in.

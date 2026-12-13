@@ -16,6 +16,8 @@ import { loadGuildChannels, loadGuildModules } from '../store/actions.js';
 import { guildChannels, sortDms, sortGuilds } from '../store/selectors.js';
 import { useApp } from '../store/store.js';
 import { useUi } from '../store/ui.js';
+import { useVoice } from '../store/voice.js';
+import { VoiceBar } from '../voice/index.js';
 import { HomeView } from './HomeView.js';
 
 export function Shell() {
@@ -32,7 +34,9 @@ export function Shell() {
 
   const inGuild = guildId !== undefined && guildId !== HOME;
   const guild = inGuild ? guilds[guildId] : undefined;
-  const channel = channelId ? channelMap[channelId] : undefined;
+  const voiceOff = useVoice((state) => state.known && !state.enabled);
+  const found = channelId ? channelMap[channelId] : undefined;
+  const channel = found?.kind === 'voice' && voiceOff ? undefined : found;
   const guildHasChannels = inGuild && channels.some((c) => c.guildId === guildId);
 
   useEffect(() => {
@@ -75,7 +79,8 @@ export function Shell() {
   }
   if (inGuild && !guild) return <Navigate replace to="/" />;
   if (inGuild && guild && (!channel || channel.guildId !== guildId) && guildHasChannels) {
-    return <Navigate replace to={guildPath(guildId, channels)} />;
+    const target = guildPath(guildId, channels);
+    if (target !== `/channels/${guildId}` || channelId) return <Navigate replace to={target} />;
   }
   if (guildId === HOME && channelId && (!channel || channel.kind !== 'dm')) {
     return <Navigate replace to={`/channels/${HOME}`} />;
@@ -101,7 +106,7 @@ export function Shell() {
   ) : (
     <div className="empty-state">
       <h2>{guild?.name}</h2>
-      <p>Loading channels…</p>
+      <p>{guildHasChannels ? 'Pick a channel from the list.' : 'Loading channels…'}</p>
     </div>
   );
 
@@ -121,7 +126,13 @@ export function Shell() {
         </div>
       ) : (
         <DrawerLayout left={nav} right={members}>
-          <main className="main-pane">{main}</main>
+          <main className="main-pane">
+            <VoiceBar
+              variant="strip"
+              hideFor={activeChannel?.kind === 'voice' ? activeChannel.id : undefined}
+            />
+            {main}
+          </main>
         </DrawerLayout>
       )}
       <Toasts />

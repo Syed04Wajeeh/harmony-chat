@@ -71,6 +71,13 @@ import {
   type UpdateProfileBody,
   type Perk,
   type UserStatus,
+  VoiceAdminInfo,
+  VoiceInfo,
+  VoicePass,
+  type JoinVoiceBody,
+  type ModerateVoiceBody,
+  type UpdateVoiceSettingsBody,
+  type VoiceSelfBody,
 } from '@harmony/shared';
 
 export class ApiError extends Error {
@@ -154,6 +161,19 @@ export const api = {
   lobby: () => request('/api/admin/lobby', { schema: LobbyResponse }),
   setLobby: (guildId: string | null) =>
     request('/api/admin/lobby', { method: 'PUT', body: { guildId }, schema: LobbyResponse }),
+  voice: () => request('/api/voice', { schema: VoiceInfo }),
+  joinVoice: (channelId: string, body: JoinVoiceBody) =>
+    request(`/api/voice/channels/${channelId}/join`, { method: 'POST', body, schema: VoicePass }),
+  updateVoiceSelf: (body: VoiceSelfBody) => request('/api/voice/me', { method: 'PATCH', body }),
+  leaveVoice: (session: string) =>
+    request(`/api/voice/me?session=${session}`, { method: 'DELETE' }),
+  moderateVoice: (channelId: string, userId: string, body: ModerateVoiceBody) =>
+    request(`/api/voice/channels/${channelId}/members/${userId}`, { method: 'PATCH', body }),
+  disconnectVoice: (channelId: string, userId: string) =>
+    request(`/api/voice/channels/${channelId}/members/${userId}`, { method: 'DELETE' }),
+  voiceAdmin: () => request('/api/admin/voice', { schema: VoiceAdminInfo }),
+  updateVoiceAdmin: (body: UpdateVoiceSettingsBody) =>
+    request('/api/admin/voice', { method: 'PATCH', body, schema: VoiceAdminInfo }),
   sendInvites: (guildId: string, userIds: string[]) =>
     request(`/api/guilds/${guildId}/invites/send`, {
       method: 'POST',

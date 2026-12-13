@@ -25,6 +25,7 @@ function stateOf(overwrite: ChannelOverwrite | undefined, key: string): State {
 }
 
 function PermissionsTab({ channel }: { channel: ChannelSummary }) {
+  const isVoice = channel.kind === 'voice';
   const guildId = channel.guildId ?? '';
   const roles = useApp((state) => state.roles[guildId]) ?? [];
   const modules = useApp((state) => state.guildModules[guildId]) ?? [];
@@ -111,7 +112,10 @@ function PermissionsTab({ channel }: { channel: ChannelSummary }) {
           ))}
         </select>
       </div>
-      {permissionGroups(modules, { channelOnly: true }).map((group) => (
+      {permissionGroups(isVoice ? [] : modules, {
+        channelOnly: true,
+        hide: [isVoice ? 'text' : 'voice'],
+      }).map((group) => (
         <fieldset key={group.title} className="permission-group">
           <legend>{group.title}</legend>
           {group.items.map((item) => {
@@ -201,7 +205,11 @@ export function ChannelSettingsDialog({
     canEdit ? 'overview' : 'permissions',
   );
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title={`#${channel.name ?? ''} settings`}>
+    <Modal
+      open={open}
+      onOpenChange={onOpenChange}
+      title={`${channel.kind === 'voice' ? '' : '#'}${channel.name ?? ''} settings`}
+    >
       <div className="role-tabs" role="tablist">
         {canEdit && (
           <button
@@ -214,7 +222,7 @@ export function ChannelSettingsDialog({
             Overview
           </button>
         )}
-        {canEdit && channel.kind !== 'dm' && (
+        {canEdit && channel.kind !== 'dm' && channel.kind !== 'voice' && (
           <button
             role="tab"
             className="chip"
