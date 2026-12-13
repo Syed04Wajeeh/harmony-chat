@@ -41,6 +41,7 @@ export default defineConfig({
             'webhook-templates.spec.ts',
             'presence.spec.ts',
             'bot-channels.spec.ts',
+            'bot-setup.spec.ts',
             'motion.spec.ts',
             'gifs.spec.ts',
             'voice.spec.ts',

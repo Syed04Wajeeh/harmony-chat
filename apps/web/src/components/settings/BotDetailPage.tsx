@@ -1,60 +1,21 @@
-import {
-  BOT_NAME_MAX,
-  BOT_SCOPES,
-  EVENT_TYPES,
-  type Bot,
-  type BotScope,
-  type EventType,
-} from '@harmony/shared';
+import { BOT_NAME_MAX, type Bot, type BotScope } from '@harmony/shared';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../../api/client.js';
-import { describeError } from '../../lib/errors.js';
+import { useNow } from '../../hooks/useNow.js';
 import { attempt, reportError } from '../../store/actions.js';
+import { useApp } from '../../store/store.js';
 import { useUi } from '../../store/ui.js';
+import { BotAbilities } from '../bots/BotAbilities.js';
+import { useBotServers } from '../bots/CreateBotDialog.js';
+import { GuildIcon } from '../Avatar.js';
+import { ChevronDownIcon, TrashIcon } from '../Icons.js';
 import { ConfirmDialog } from '../Overlay.js';
-import { BotCommands } from './BotCommands.js';
-import { DeliveryLog } from './DeliveryLog.js';
-import { EVENT_INFO, SCOPE_INFO } from './scopes.js';
-import { SecretsDialog, type Secret } from './SecretsView.js';
 import { Skeleton } from '../Skeleton.js';
+import { BotDeveloper, sameSet, saveError } from './BotDeveloper.js';
+import { botStatus } from './BotsPage.js';
+import { SecretsDialog, type Secret } from './SecretsView.js';
 import { SettingsCard, SettingsPage } from './SettingsLayout.js';
-
-interface Draft {
-  name: string;
-  scopes: BotScope[];
-  interactionsUrl: string;
-  eventsUrl: string;
-  eventTypes: EventType[];
-}
-
-const toDraft = (bot: Bot): Draft => ({
-  name: bot.name,
-  scopes: bot.scopes,
-  interactionsUrl: bot.interactionsUrl ?? '',
-  eventsUrl: bot.eventsUrl ?? '',
-  eventTypes: bot.eventTypes,
-});
-
-const sameSet = <T,>(a: readonly T[], b: readonly T[]) =>
-  a.length === b.length && a.every((item) => b.includes(item));
-
-function isDirty(bot: Bot, draft: Draft): boolean {
-  const saved = toDraft(bot);
-  return (
-    draft.name.trim() !== saved.name ||
-    draft.interactionsUrl.trim() !== saved.interactionsUrl ||
-    draft.eventsUrl.trim() !== saved.eventsUrl ||
-    !sameSet(draft.scopes, saved.scopes) ||
-    !sameSet(draft.eventTypes, saved.eventTypes)
-  );
-}
-
-function toggle<T>(list: readonly T[], item: T, on: boolean): T[] {
-  return on
-    ? [...list.filter((entry) => entry !== item), item]
-    : list.filter((entry) => entry !== item);
-}
 
 export function BotDetailPage() {
   const { botId = '' } = useParams();
@@ -83,69 +44,20 @@ export function BotDetailPage() {
 
 function BotEditor({ bot, onSaved }: { bot: Bot; onSaved: (bot: Bot) => void }) {
   const navigate = useNavigate();
-  const [draft, setDraft] = useState(() => toDraft(bot));
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const online = useApp((state) => bot.id in state.presence);
+  const now = useNow(30_000);
   const [secrets, setSecrets] = useState<{ title: string; items: Secret[] } | null>(null);
-  const [confirm, setConfirm] = useState<'token' | 'secret' | 'delete' | null>(null);
+  const [confirm, setConfirm] = useState<'token' | 'delete' | null>(null);
+  const [developer, setDeveloper] = useState(false);
 
-  const hasCommands = draft.scopes.includes('commands');
-  const hasEvents = draft.scopes.includes('events');
-  const dirty = isDirty(bot, draft);
-  const set = (patch: Partial<Draft>) => {
-    setDraft((current) => ({ ...current, ...patch }));
-    setError(null);
-  };
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      const interactionsUrl = hasCommands ? draft.interactionsUrl.trim() : '';
-      const eventsUrl = hasEvents ? draft.eventsUrl.trim() : '';
-      const updated = await api.updateBot(bot.id, {
-        name: draft.name.trim(),
-        scopes: draft.scopes,
-        interactionsUrl: interactionsUrl || null,
-        eventsUrl: eventsUrl || null,
-        eventTypes: hasEvents ? draft.eventTypes : [],
-      });
-      onSaved(updated);
-      setDraft(toDraft(updated));
-      useUi.getState().pushToast('Bot saved', 'info');
-    } catch (failure) {
-      setError(
-        failure instanceof ApiError
-          ? describeError(failure.code, failure.message)
-          : 'Could not save the bot',
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function rotate(kind: 'token' | 'secret') {
+  async function newKey() {
     setConfirm(null);
-    if (kind === 'token') {
-      const token = await attempt(api.rotateBotToken(bot.id), 'Could not rotate the token');
-      if (token) {
-        setSecrets({
-          title: 'New bot token',
-          items: [
-            { label: 'Bot token', value: token, hint: 'The previous token no longer works.' },
-          ],
-        });
-      }
-    } else {
-      const value = await attempt(api.rotateSigningSecret(bot.id), 'Could not rotate the secret');
-      if (value) {
-        setSecrets({
-          title: 'New signing secret',
-          items: [{ label: 'Signing secret', value, hint: 'It signs every request from now on.' }],
-        });
-      }
-    }
+    const token = await attempt(api.rotateBotToken(bot.id), 'Could not make a new key');
+    if (!token) return;
+    setSecrets({
+      title: 'New key',
+      items: [{ label: 'Bot key', value: token, hint: 'The old key no longer works.' }],
+    });
   }
 
   async function remove() {
@@ -162,188 +74,40 @@ function BotEditor({ bot, onSaved }: { bot: Bot; onSaved: (bot: Bot) => void }) 
 
   return (
     <>
-      <form className="settings-form" onSubmit={(event) => void save(event)}>
-        <SettingsCard title="General">
-          <label className="field">
-            <span>Bot name</span>
-            <input
-              required
-              maxLength={BOT_NAME_MAX}
-              value={draft.name}
-              onChange={(event) => set({ name: event.target.value })}
-            />
-          </label>
-        </SettingsCard>
+      <Basics bot={bot} onSaved={onSaved} />
+      <Places bot={bot} onSaved={onSaved} />
 
-        <SettingsCard
-          title="Scopes"
-          description="What this bot's token may do. Turn on only what it needs."
-        >
-          <ul className="check-list">
-            {BOT_SCOPES.map((scope) => (
-              <li key={scope}>
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={draft.scopes.includes(scope)}
-                    onChange={(event) =>
-                      set({ scopes: toggle(draft.scopes, scope, event.target.checked) })
-                    }
-                  />
-                  <span>
-                    <strong>{SCOPE_INFO[scope].label}</strong>
-                    <small>{SCOPE_INFO[scope].description}</small>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-        </SettingsCard>
-
-        <SettingsCard
-          title="Interactions URL"
-          description="Harmony sends slash command and button invocations here as signed POST requests. Leave it empty for a bot that connects out instead."
-        >
-          <label className="field">
-            <span>URL</span>
-            <input
-              type="url"
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              aria-label="Interactions URL"
-              placeholder="https://bot.example.com/interactions"
-              disabled={!hasCommands}
-              value={draft.interactionsUrl}
-              onChange={(event) => set({ interactionsUrl: event.target.value })}
-            />
-          </label>
-          {!hasCommands ? (
-            <p className="field-hint">
-              Turn on the Slash commands scope to set an interactions URL.
-            </p>
-          ) : (
-            <p className="field-hint" data-testid="interactions-mode">
-              {draft.interactionsUrl.trim()
-                ? 'Delivery: HTTP. Harmony calls this URL.'
-                : 'Delivery: gateway. The bot receives interactions over its WebSocket connection (Authorization: Bot) and needs no URL.'}
-            </p>
-          )}
-        </SettingsCard>
-
-        <SettingsCard
-          title="Events URL"
-          description="Selected events are delivered here, signed, at least once. Leave it empty for a bot that connects out instead."
-        >
-          <label className="field">
-            <span>URL</span>
-            <input
-              type="url"
-              inputMode="url"
-              autoCapitalize="none"
-              autoCorrect="off"
-              aria-label="Events URL"
-              placeholder="https://bot.example.com/events"
-              disabled={!hasEvents}
-              value={draft.eventsUrl}
-              onChange={(event) => set({ eventsUrl: event.target.value })}
-            />
-          </label>
-          {!hasEvents ? (
-            <p className="field-hint">Turn on the Events scope to set an events URL.</p>
-          ) : (
-            <p className="field-hint" data-testid="events-mode">
-              {draft.eventsUrl.trim()
-                ? 'Delivery: HTTP. Harmony calls this URL.'
-                : "Delivery: gateway. Events arrive as numbered frames on the bot's WebSocket connection; it acknowledges them and resumes after a disconnect."}
-            </p>
-          )}
-          <fieldset className="check-fieldset" disabled={!hasEvents}>
-            <legend>Event types</legend>
-            <ul className="check-list">
-              {EVENT_TYPES.map((type) => (
-                <li key={type}>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={draft.eventTypes.includes(type)}
-                      onChange={(event) =>
-                        set({ eventTypes: toggle(draft.eventTypes, type, event.target.checked) })
-                      }
-                    />
-                    <span>
-                      <code>{type}</code>
-                      <small>{EVENT_INFO[type]}</small>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </fieldset>
-        </SettingsCard>
-
-        <div className="save-bar">
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          <button
-            className="button button-primary"
-            disabled={saving || !dirty || !draft.name.trim()}
-          >
-            {saving ? 'Saving…' : 'Save changes'}
+      <SettingsCard
+        title="Key"
+        description="The program signs in with it. It is shown once; if it is lost or someone else saw it, make a new one."
+      >
+        <div className="settings-row">
+          <span className="settings-row-text">
+            <span className="settings-row-title">{botStatus(bot, online, now)}</span>
+          </span>
+          <button type="button" className="button" onClick={() => setConfirm('token')}>
+            New key
           </button>
         </div>
-      </form>
-
-      <SettingsCard
-        title="Credentials"
-        description="Secrets are shown once and cannot be read back. Rotating replaces the old value immediately."
-      >
-        <div className="credential-rows">
-          <div className="settings-row">
-            <span className="settings-row-text">
-              <span className="settings-row-title">Bot token</span>
-              <span className="settings-row-meta">
-                {bot.lastUsedAt
-                  ? `Last used ${new Date(bot.lastUsedAt).toLocaleString()}`
-                  : 'Never used'}
-              </span>
-            </span>
-            <button type="button" className="button" onClick={() => setConfirm('token')}>
-              Rotate token
-            </button>
-          </div>
-          <div className="settings-row">
-            <span className="settings-row-text">
-              <span className="settings-row-title">Signing secret</span>
-              <span className="settings-row-meta">Verifies requests Harmony sends to your bot</span>
-            </span>
-            <button type="button" className="button" onClick={() => setConfirm('secret')}>
-              Rotate secret
-            </button>
-          </div>
-        </div>
       </SettingsCard>
 
-      <SettingsCard
-        title="Registered commands"
-        description="Slash commands this bot has registered."
+      <button
+        type="button"
+        className="settings-fold"
+        aria-expanded={developer}
+        onClick={() => setDeveloper(!developer)}
       >
-        <BotCommands botId={bot.id} />
-      </SettingsCard>
-
-      <SettingsCard
-        title="Event deliveries"
-        description="Every event sent to the events URL, with its retry state. Records are kept for 7 days."
-      >
-        <DeliveryLog botId={bot.id} />
-      </SettingsCard>
+        <span>
+          <strong>Developer</strong>
+          <small>Addresses Harmony calls, events, commands and the delivery log.</small>
+        </span>
+        <ChevronDownIcon width={18} height={18} />
+      </button>
+      {developer && <BotDeveloper bot={bot} onSaved={onSaved} onSecret={setSecrets} />}
 
       <SettingsCard
         title="Delete bot"
-        description="Revokes its token, removes it from every server and deletes its commands. Its past messages stay."
+        description="Its key stops working and it leaves every server. Its messages stay."
         danger
       >
         <button
@@ -363,20 +127,11 @@ function BotEditor({ bot, onSaved }: { bot: Bot; onSaved: (bot: Bot) => void }) 
       <ConfirmDialog
         open={confirm === 'token'}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title="Rotate the bot token?"
-        description="The current token stops working immediately. Anything still using it will get 401 errors until you update it."
-        confirmLabel="Rotate token"
+        title="Make a new key?"
+        description="The current key stops working at once, and the bot with it, until its program has the new one."
+        confirmLabel="Make a new key"
         danger
-        onConfirm={() => void rotate('token')}
-      />
-      <ConfirmDialog
-        open={confirm === 'secret'}
-        onOpenChange={(open) => !open && setConfirm(null)}
-        title="Rotate the signing secret?"
-        description="New requests are signed with the new secret straight away. Your bot must verify with it, or it will reject Harmony's requests."
-        confirmLabel="Rotate secret"
-        danger
-        onConfirm={() => void rotate('secret')}
+        onConfirm={() => void newKey()}
       />
       <ConfirmDialog
         open={confirm === 'delete'}
@@ -388,5 +143,166 @@ function BotEditor({ bot, onSaved }: { bot: Bot; onSaved: (bot: Bot) => void }) 
         onConfirm={() => void remove()}
       />
     </>
+  );
+}
+
+function Basics({ bot, onSaved }: { bot: Bot; onSaved: (bot: Bot) => void }) {
+  const [name, setName] = useState(bot.name);
+  const [scopes, setScopes] = useState<BotScope[]>(bot.scopes);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  // Whether it gets events is decided in the Developer section.
+  const events = (list: readonly BotScope[]) => list.filter((scope) => scope !== 'events');
+  const dirty = name.trim() !== bot.name || !sameSet(events(scopes), events(bot.scopes));
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      const next: BotScope[] = [
+        ...events(scopes),
+        ...bot.scopes.filter((scope) => scope === 'events'),
+      ];
+      const updated = await api.updateBot(bot.id, {
+        name: name.trim(),
+        scopes: next,
+        // Only a bot that answers commands may have the address they are sent to.
+        ...(!next.includes('commands') && { interactionsUrl: null }),
+      });
+      onSaved(updated);
+      setName(updated.name);
+      setScopes(updated.scopes);
+      useUi.getState().pushToast('Bot saved', 'info');
+    } catch (failure) {
+      setError(saveError(failure));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="settings-form" onSubmit={(event) => void save(event)}>
+      <SettingsCard title="Name">
+        <label className="field">
+          <input
+            required
+            aria-label="Bot name"
+            maxLength={BOT_NAME_MAX}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+      </SettingsCard>
+      <SettingsCard title="What it may do">
+        <BotAbilities value={scopes} onChange={setScopes} />
+      </SettingsCard>
+      {(dirty || error) && (
+        <div className="save-bar">
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="button button-primary" disabled={saving || !dirty || !name.trim()}>
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function Places({ bot, onSaved }: { bot: Bot; onSaved: (bot: Bot) => void }) {
+  const guilds = useApp((state) => state.guilds);
+  const open = useBotServers().filter((guild) => !bot.guildIds.includes(guild.id));
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  async function change(work: Promise<unknown>, guildIds: string[], failure: string) {
+    const done = await attempt(
+      work.then(() => true),
+      failure,
+    );
+    if (done) onSaved({ ...bot, guildIds });
+  }
+
+  return (
+    <SettingsCard
+      title="Where it lives"
+      description="In a server it is a member like any other: it sees the channels that are not private."
+    >
+      {bot.guildIds.length > 0 && (
+        <ul className="settings-list" aria-label="Servers">
+          {bot.guildIds.map((id) => {
+            const guild = guilds[id];
+            return (
+              <li key={id} className="settings-row">
+                {guild && <GuildIcon guild={guild} size={36} />}
+                <span className="settings-row-text">
+                  <span className="settings-row-title">
+                    {guild?.name ?? 'A server you are not in'}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove from ${guild?.name ?? 'that server'}`}
+                  onClick={() => setRemoving(id)}
+                >
+                  <TrashIcon />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {open.length > 0 ? (
+        <label className="field">
+          <select
+            aria-label="Add to a server"
+            value=""
+            onChange={(event) => {
+              const id = event.target.value;
+              void change(
+                api.addGuildBot(id, bot.id),
+                [...bot.guildIds, id],
+                'Could not add the bot',
+              );
+            }}
+          >
+            <option value="" disabled>
+              Add to a server…
+            </option>
+            {open.map((guild) => (
+              <option key={guild.id} value={guild.id}>
+                {guild.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        bot.guildIds.length === 0 && (
+          <p className="empty-note">It is in no server, and there is none you may add it to.</p>
+        )
+      )}
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(next) => !next && setRemoving(null)}
+        title={`Remove ${bot.name} from ${guilds[removing ?? '']?.name ?? 'that server'}?`}
+        description="It can no longer see or post anything there, and its commands there are removed."
+        confirmLabel="Remove"
+        danger
+        onConfirm={() => {
+          const id = removing;
+          setRemoving(null);
+          if (!id) return;
+          void change(
+            api.removeGuildBot(id, bot.id),
+            bot.guildIds.filter((guildId) => guildId !== id),
+            'Could not remove the bot',
+          );
+        }}
+      />
+    </SettingsCard>
   );
 }

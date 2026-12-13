@@ -1,120 +1,58 @@
-import { BOT_NAME_MAX, type Bot } from '@harmony/shared';
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import type { Bot } from '@harmony/shared';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../../api/client.js';
-import { attempt, reportError } from '../../store/actions.js';
+import { useNow } from '../../hooks/useNow.js';
+import { formatAgo } from '../../lib/time.js';
+import { reportError } from '../../store/actions.js';
+import { useApp } from '../../store/store.js';
 import { Avatar } from '../Avatar.js';
+import { CreateBotDialog } from '../bots/CreateBotDialog.js';
 import { ChevronRightIcon, PlusIcon } from '../Icons.js';
-import { Modal } from '../Overlay.js';
-import { SecretsView, type Secret } from './SecretsView.js';
 import { Skeleton } from '../Skeleton.js';
 import { SettingsPage } from './SettingsLayout.js';
 
-function CreateBotDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [created, setCreated] = useState<{ id: string; secrets: Secret[] } | null>(null);
-  const navigate = useNavigate();
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    const result = await attempt(api.createBot({ name: name.trim() }), 'Could not create the bot');
-    setBusy(false);
-    if (!result) return;
-    setCreated({
-      id: result.bot.id,
-      secrets: [
-        {
-          label: 'Bot token',
-          value: result.token,
-          hint: 'Send it as "Authorization: Bot <token>".',
-        },
-        {
-          label: 'Signing secret',
-          value: result.signingSecret,
-          hint: 'Verify the signature on requests Harmony makes to your bot.',
-        },
-      ],
-    });
-  }
-
-  function close() {
-    const id = created?.id;
-    setCreated(null);
-    setName('');
-    onOpenChange(false);
-    if (id) void navigate(`/settings/user/bots/${id}`);
-  }
-
-  return (
-    <Modal
-      open={open}
-      onOpenChange={(next) => (next ? onOpenChange(true) : close())}
-      title={created ? 'Bot created' : 'Create a bot'}
-      description={
-        created
-          ? 'These credentials are shown only now.'
-          : 'Bots are accounts your own code signs in as. Scopes and URLs come next.'
-      }
-    >
-      {created ? (
-        <SecretsView secrets={created.secrets} onDone={close} />
-      ) : (
-        <form className="form" onSubmit={(event) => void submit(event)}>
-          <label className="field">
-            <span>Bot name</span>
-            <input
-              autoFocus
-              required
-              maxLength={BOT_NAME_MAX}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Deploy helper"
-            />
-          </label>
-          <div className="modal-actions">
-            <button type="button" className="button" onClick={close}>
-              Cancel
-            </button>
-            <button className="button button-primary" disabled={busy || !name.trim()}>
-              Create bot
-            </button>
-          </div>
-        </form>
-      )}
-    </Modal>
-  );
+/** "Online", "Last seen 5 min ago" or "Not used yet". */
+export function botStatus(bot: Bot, online: boolean, now: number): string {
+  if (online) return 'Online';
+  return bot.lastUsedAt ? `Last seen ${formatAgo(bot.lastUsedAt, now)}` : 'Not used yet';
 }
 
 export function BotsPage() {
   const [bots, setBots] = useState<Bot[] | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const presence = useApp((state) => state.presence);
+  const guilds = useApp((state) => state.guilds);
+  const now = useNow(30_000);
+
+  const load = useCallback(
+    (signal?: AbortSignal) =>
+      api
+        .bots(signal)
+        .then(setBots)
+        .catch((error: unknown) => reportError(error, 'Could not load your bots')),
+    [],
+  );
   useEffect(() => {
     const controller = new AbortController();
-    api
-      .bots(controller.signal)
-      .then(setBots)
-      .catch((error: unknown) => reportError(error, 'Could not load your bots'));
+    void load(controller.signal);
     return () => controller.abort();
-  }, []);
+  }, [load]);
+
+  const where = (bot: Bot) =>
+    bot.guildIds.map((id) => guilds[id]?.name ?? 'another server').join(', ') || 'In no server yet';
 
   return (
     <SettingsPage title="My bots" back="/settings/user">
       <p className="settings-lead">
-        A bot is an account for your own code: it can read and send messages, react, answer slash
-        commands and receive signed events. Add a bot to a server from that server&apos;s settings.
+        A bot is an account for a program. It can show panels, send messages and answer commands, in
+        the servers you put it in. If you only want a tool to post messages, a webhook is simpler:
+        Server settings, Integrations.
       </p>
       <div className="settings-toolbar">
         <button type="button" className="button button-primary" onClick={() => setCreating(true)}>
-          <PlusIcon width={18} height={18} /> Create bot
+          <PlusIcon width={18} height={18} /> New bot
         </button>
       </div>
       {bots === null ? (
@@ -133,12 +71,7 @@ export function BotsPage() {
                 <span className="settings-row-text">
                   <span className="settings-row-title">{bot.name}</span>
                   <span className="settings-row-meta">
-                    {bot.scopes.length} {bot.scopes.length === 1 ? 'scope' : 'scopes'}
-                    {bot.delivery.interactions === 'off' ? '' : ' · slash commands'}
-                    {bot.delivery.events === 'off' ? '' : ' · events'}
-                    {bot.delivery.interactions === 'gateway' || bot.delivery.events === 'gateway'
-                      ? ' · gateway'
-                      : ''}
+                    {botStatus(bot, bot.id in presence, now)} · {where(bot)}
                   </span>
                 </span>
                 <ChevronRightIcon width={18} height={18} />
@@ -147,7 +80,7 @@ export function BotsPage() {
           ))}
         </ul>
       )}
-      <CreateBotDialog open={creating} onOpenChange={setCreating} />
+      <CreateBotDialog open={creating} onOpenChange={setCreating} onCreated={() => void load()} />
     </SettingsPage>
   );
 }
