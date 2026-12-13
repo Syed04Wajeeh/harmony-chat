@@ -75,7 +75,7 @@ More: the [API](docs/api/protocol.md), [bot security](docs/security/trust-model.
 
 An [MCP server](packages/mcp/README.md) lets agents such as Claude Code read channels, post and ask people questions, using an ordinary bot token. An agent can ask for approval with Approve and Deny buttons and show a live run panel with a Cancel button. A Claude Code hook sends risky commands to a person before they run, and bot-to-bot reply chains are capped so two agents can't talk forever ([guide](docs/agents.md)).
 
-The [agent control room](docs/agents.md#agent-control-room) shows every Claude Code session and each of its subagents as a panel, and people can stop, pause or steer them from chat.
+The [agent control room](docs/agents.md#agent-control-room) shows every Claude Code session as one card, says when one needs you, and lets people answer its permission questions, send it notes, pause it and stop it. A **Connect Claude Code** button sets up a computer with one pasted line.
 
 ### Modules
 

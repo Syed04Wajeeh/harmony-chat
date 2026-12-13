@@ -98,6 +98,8 @@ New design:
 
 Technical: a new panel block in the shared schema, rendered by the web app and sent by the daemon. Existing bots and panels keep working. Approvals keep the same server-side permission check.
 
+Built: all of the above. The Connect button gives one line to paste; every computer gets its own bot. Checked with recorded hook input and made-up questions, not yet with a live Claude Code session, so whether the terminal shows its question at the same time as the card is still to be seen.
+
 **You check:** run a real Claude Code session with subagents. Within five seconds you can say what it is doing and whether it needs you, and you can approve, pause, stop and send a note from the card.
 
 ## Step 5: Other bot panels and bot setup

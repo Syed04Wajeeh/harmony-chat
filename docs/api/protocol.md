@@ -580,8 +580,16 @@ in a strip above the messages. Guide with examples: [integrations](../integratio
 `version` starts at 1 and grows with every change. `PanelView` = `{title?: string (<=100), blocks: Block[] (1..24)}`,
 the whole view at most 64 KiB serialized. Every block has an optional `id` (slug, unique in the view)
 and `span` (`1`, `2` or `"full"`). Block types: `stat`, `chart`, `table`, `status`, `progress`, `kv`,
-`markdown` and `actions`; the limits are in `PANEL_LIMITS` in
+`markdown`, `actions` and `agent`; the limits are in `PANEL_LIMITS` in
 [`panels.ts`](../../packages/shared/src/panels.ts). A `Button` = `{id (slug), label (<=40), style?: primary | secondary | danger, confirm?: {title, body?, confirmLabel?}, requiredPermission?: <permission key>}`.
+
+An `agent` block shows one AI agent as a card: `state` (`needs_you`, `working`, `paused`, `stopping`,
+`done`, `ended`), `headline`, `project`, `startedAt`, and optionally `doing`, `result`, `endedAt`,
+`requests` (questions with their own `buttons`), `helpers` (rows for subagents, each with a `state`,
+`facts`, `controls` and a `note`), `controls` (buttons), `note`, `facts` (key and value pairs) and
+`log` (`{at, text}`). A `note` is a text button: `{id, label, takesText: true, placeholder, requiredPermission?}`,
+drawn as a text field. Button ids are unique in the view, wherever they are. A dashboard channel puts
+agent cards that need someone first and folds finished ones.
 
 ### Bot endpoints (scope `panels.write`)
 
@@ -622,11 +630,13 @@ the panels they have cached after a reconnect.
 ### Buttons
 
 `POST /api/interactions/actions` (humans only; also the `action.invoke` frame) takes
-`{source: {panelId} | {messageId}, actionId, nonce?}` and answers `202 {interactionId}`. The server
+`{source: {panelId} | {messageId}, actionId, text?, nonce?}` and answers `202 {interactionId}`. The server
 checks, in order: the rate limit (`ACTION_RATE_MAX` per `ACTION_RATE_WINDOW_SECONDS`), that the
 panel or message exists, that the caller is in the channel and may `view_channel`, that the button
 exists **in the current version** of the panel or message (`404 unknown_action`), and the button's
-`requiredPermission` if any (`403 missing_permission`). It then stores an `interactions` row with
+`requiredPermission` if any (`403 missing_permission`). `text` (1 to 1000 characters) is required for
+a button with `takesText` and refused for any other (`400 invalid_action_text`); it goes to the bot as
+`action.text` and is not stored. It then stores an `interactions` row with
 `type = 'action'` and calls the bot's interactions URL exactly as for a command (signed, 3 s
 deadline, deferred answers and follow-ups through the interaction token). The bot needs the
 `commands` scope for the URL to be accepted.
@@ -955,17 +965,17 @@ frames the server closes the socket with code 1008. Typing pings are further thr
 
 ### Client to server
 
-| `type`              | Fields                                                          | Effect                                                                                                                         |
-| ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `subscribe`         | `channelId`, `lastSeenId?`                                      | Start receiving the channel's events. Members only. Answered with `backfill`.                                                  |
-| `unsubscribe`       | `channelId`                                                     | Stop receiving. No reply.                                                                                                      |
-| `message.send`      | `channelId`, `content`, `nonce`, `replyToId?`, `attachmentIds?` | Same rules as `POST /messages`. Answered with `ack` (to you) and `message.created` (to subscribers). `nonce` is required here. |
-| `read`              | `channelId`, `messageId`                                        | Same as `POST /channels/:id/read`. Answered with `read.updated` to all your sessions.                                          |
-| `typing`            | `channelId`                                                     | Relays `typing` to subscribers. Members only; ignored if you sent one for this channel in the last 2 seconds.                  |
-| `presence.set`      | `status` (`online`, `idle`, `dnd`, `invisible`)                 | Same as `PATCH /api/me`. No reply.                                                                                             |
-| `presence.activity` | `idle` (boolean)                                                | This socket's own idleness; see Presence. No reply. Humans only.                                                               |
-| `action.invoke`     | `source` (`{panelId}` or `{messageId}`), `actionId`, `nonce?`   | Press a button (humans only); same as `POST /api/interactions/actions`. See Panels and buttons.                                |
-| `command.invoke`    | `channelId`, `name`, `options?`, `nonce?`                       | Run a slash command (humans only); the outcome arrives as a message or an `interaction.*` frame. See Slash commands.           |
+| `type`              | Fields                                                                 | Effect                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `subscribe`         | `channelId`, `lastSeenId?`                                             | Start receiving the channel's events. Members only. Answered with `backfill`.                                                  |
+| `unsubscribe`       | `channelId`                                                            | Stop receiving. No reply.                                                                                                      |
+| `message.send`      | `channelId`, `content`, `nonce`, `replyToId?`, `attachmentIds?`        | Same rules as `POST /messages`. Answered with `ack` (to you) and `message.created` (to subscribers). `nonce` is required here. |
+| `read`              | `channelId`, `messageId`                                               | Same as `POST /channels/:id/read`. Answered with `read.updated` to all your sessions.                                          |
+| `typing`            | `channelId`                                                            | Relays `typing` to subscribers. Members only; ignored if you sent one for this channel in the last 2 seconds.                  |
+| `presence.set`      | `status` (`online`, `idle`, `dnd`, `invisible`)                        | Same as `PATCH /api/me`. No reply.                                                                                             |
+| `presence.activity` | `idle` (boolean)                                                       | This socket's own idleness; see Presence. No reply. Humans only.                                                               |
+| `action.invoke`     | `source` (`{panelId}` or `{messageId}`), `actionId`, `text?`, `nonce?` | Press a button (humans only); same as `POST /api/interactions/actions`. See Panels and buttons.                                |
+| `command.invoke`    | `channelId`, `name`, `options?`, `nonce?`                              | Run a slash command (humans only); the outcome arrives as a message or an `interaction.*` frame. See Slash commands.           |
 
 ```json
 { "type": "subscribe", "channelId": "11", "lastSeenId": "980" }
@@ -1156,18 +1166,24 @@ Authorization: Bot hb_<botId>_<43 base64url characters>
 
 ### Bot management (humans only)
 
-| Endpoint                                              | Notes                                                                                                                                                           |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/bots`                                      | `{name, scopes?, interactionsUrl?, eventsUrl?, eventTypes?}` returns `201 {bot, token, signingSecret}`. Both secrets are shown only here. At most 20 bots each. |
-| `GET /api/bots`                                       | Your bots: `{bots: Bot[]}`.                                                                                                                                     |
-| `GET /api/bots/:id`, `PATCH /api/bots/:id`            | Update `name`, `scopes`, `interactionsUrl` (nullable), `eventsUrl` (nullable), `eventTypes`.                                                                    |
-| `DELETE /api/bots/:id`                                | `204`. Revokes the token, removes the bot from every guild; its past messages stay.                                                                             |
-| `POST /api/bots/:id/token`                            | `{token}`; the old token stops working immediately.                                                                                                             |
-| `POST /api/bots/:id/signing-secret`                   | `{signingSecret}`; takes effect immediately for new requests.                                                                                                   |
-| `POST /api/guilds/:id/bots` `{botId}`                 | `204`. You must own the bot and hold `manage_guild` in the guild. Creates a normal guild membership.                                                            |
-| `DELETE /api/guilds/:id/bots/:botId`                  | `204`. The guild's manager or the bot's owner.                                                                                                                  |
-| `GET /api/bots/:id/deliveries?status=&before=&limit=` | Event delivery log, newest first: `{deliveries: Delivery[]}`.                                                                                                   |
-| `POST /api/bots/:id/deliveries/:deliveryId/redeliver` | `202`. Resets attempts and queues the delivery again.                                                                                                           |
+| Endpoint                                              | Notes                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/bots`                                      | `{name, scopes?, interactionsUrl?, eventsUrl?, eventTypes?}` returns `201 {bot, token, signingSecret}`. Both secrets are shown only here. At most 20 bots each.                                                           |
+| `GET /api/bots`                                       | Your bots: `{bots: Bot[]}`.                                                                                                                                                                                               |
+| `GET /api/bots/:id`, `PATCH /api/bots/:id`            | Update `name`, `scopes`, `interactionsUrl` (nullable), `eventsUrl` (nullable), `eventTypes`.                                                                                                                              |
+| `DELETE /api/bots/:id`                                | `204`. Revokes the token, removes the bot from every guild; its past messages stay.                                                                                                                                       |
+| `POST /api/bots/:id/token`                            | `{token}`; the old token stops working immediately.                                                                                                                                                                       |
+| `POST /api/bots/:id/agent-setup`                      | Body `{channelId, approvals, showText}`; `201 {code, expiresAt}`. A one-time code for the Connect Claude Code command, valid 15 minutes; a new one replaces the old. `400 not_a_dashboard` for any other kind of channel. |
+| `GET /api/bots/:id/agent-setup`                       | `{waiting}`: whether the code is still unused.                                                                                                                                                                            |
+| `POST /api/bots/:id/signing-secret`                   | `{signingSecret}`; takes effect immediately for new requests.                                                                                                                                                             |
+| `POST /api/guilds/:id/bots` `{botId}`                 | `204`. You must own the bot and hold `manage_guild` in the guild. Creates a normal guild membership.                                                                                                                      |
+| `DELETE /api/guilds/:id/bots/:botId`                  | `204`. The guild's manager or the bot's owner.                                                                                                                                                                            |
+| `GET /api/bots/:id/deliveries?status=&before=&limit=` | Event delivery log, newest first: `{deliveries: Delivery[]}`.                                                                                                                                                             |
+| `POST /api/bots/:id/deliveries/:deliveryId/redeliver` | `202`. Resets attempts and queues the delivery again.                                                                                                                                                                     |
+
+`POST /api/agent-setup/redeem` `{code}` needs no sign-in, because the code is the credential. It answers
+`{name, token, channelId, approvals, showText}` once and makes a new bot token doing so (the old one
+stops working); a used, replaced or expired code gets `410 setup_code_used`.
 
 `Bot` = `{id, name, avatarUrl, ownerId, scopes, interactionsUrl, eventsUrl, eventTypes, delivery, createdAt, lastUsedAt}`.
 `interactionsUrl` requires the `commands` scope; `eventsUrl` and `eventTypes` require `events`.

@@ -209,7 +209,8 @@ curl -X POST $API/api/channels/$CHANNEL_ID/panels/host/points \
 Blocks: `stat` (label, value, unit, delta, tone), `chart` (`line`, `bar` or `area`; up to 8 series of
 500 points; x is a number or an ISO time), `table` (up to 8 columns and 100 rows), `status` (up to
 50 items: `ok`, `warn`, `bad`, `unknown`, `off`), `progress`, `kv` (up to 30 pairs), `markdown`
-(the same safe subset as messages, up to 4000 characters) and `actions` (up to 5 buttons). Without a
+(the same safe subset as messages, up to 4000 characters), `actions` (up to 5 buttons) and `agent`
+(one AI agent as a card, see the [API](api/protocol.md#panels-and-buttons)). Without a
 `span`, stats and progress bars take half the width and the other blocks the full width; the grid
 has two columns when the card is at least 720 px wide and one below that.
 
