@@ -185,7 +185,8 @@ device agrees; the shapes are the `UserSettings`, `CustomTheme` and `ThemeInput`
 Response `200` `{ appearance, behavior, version, updatedAt }`. A user who never saved gets the
 defaults at `version: 0`. `appearance` holds `mode` (`system`/`dark`/`light`), `themeId` (a preset
 id or one of your theme ids), `density`, `panels`, `fontScale` (0.875 to 1.25), `messageFont`,
-`useGuildAccent`, `reducedMotion` (`system`/`on`/`off`), `customCssEnabled` and `customCss`.
+`useGuildAccent`, `reducedMotion` (`system`/`on`/`off`),
+`showLooks` (other people's profile looks), `customCssEnabled` and `customCss`.
 `behavior` holds `timeFormat`, `showAvatars`, `messageGrouping`, `memberListDefault`,
 `sendOnEnter`, `linkPreviews` (reserved) and `autoIdleMinutes`.
 
@@ -741,12 +742,14 @@ not replayed: after downtime a schedule runs once.
 
 ```ts
 ProfileSummary = { accentColor: int|null, statusEmoji: string|null, statusText: string|null,
-                   statusExpiresAt: iso|null, hasPerks: boolean }
+                   statusExpiresAt: iso|null, hasPerks: boolean, look: ProfileLook|null }
+ProfileLook    = { decoration, nameplate, border, effect, nameFont: id|null,
+                   nameColors: [int] | [int, int] | null }   // ids: packages/shared/src/look.ts
 Profile        = ProfileSummary & { userId, avatarUrl, providerAvatarUrl, avatarOverridden,
-                   bannerUrl, bannerColor: int|null, bio: string|null, pronouns: string|null,
+                   bannerUrl, bannerColor: int|null, bannerColorEnd: int|null, bio: string|null, pronouns: string|null,
                    perks: Perk[] }   // perks = explicit grants only
-Perk           = "animated_avatar" | "profile_banner_image" | "cross_server_emoji"
-               | "larger_uploads" | "extra_themes" | "custom_status_emoji"
+Perk           = "animated_avatar" | "profile_banner_image" | "profile_styles"
+               | "cross_server_emoji" | "larger_uploads" | "extra_themes" | "custom_status_emoji"
 GuildEmoji     = { id, guildId, name, animated, url, createdBy, createdByName, createdAt }
 ```
 
@@ -760,16 +763,19 @@ status is cleared on read.
 ### `PATCH /api/me/profile`
 
 Humans only. Body (every field optional, `null` clears): `avatarAttachmentId`,
-`bannerAttachmentId`, `bannerColor` and `accentColor` (0..16777215), `bio` (at most 190
+`bannerAttachmentId`, `bannerColor`, `bannerColorEnd` (the other end of a blend) and `accentColor`
+(0..16777215), `look` (only the parts you send change; `null` takes everything off), `bio` (at most 190
 characters, rendered with the message Markdown subset), `pronouns` (at most 40), and
 `status: { emoji, text (at most 128), duration: "30m"|"1h"|"4h"|"today"|"never", tzOffsetMinutes? } | null`.
 Attachments must be your own unattached uploads. Response `204`.
 
 - A `null` `avatarAttachmentId` removes the override and restores the Tailscale picture.
 - `403 perk_required` for an animated avatar without `animated_avatar`, a banner image without
-  `profile_banner_image`, or a custom emoji in the status without `custom_status_emoji` (and
+  `profile_banner_image`, putting on any part of a look without `profile_styles`, or a custom emoji in the status without `custom_status_emoji` (and
   membership of the emoji's server).
 - `400 avatar_too_large` over 8 MB.
+- `look` is `null` for everyone while its owner lacks `profile_styles`. It stays stored and comes back
+  with the perk. Clients should ignore ids they do not know.
 
 ### `GET /api/me/emoji`
 

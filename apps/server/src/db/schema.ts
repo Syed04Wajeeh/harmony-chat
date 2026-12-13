@@ -293,6 +293,8 @@ export interface UserProfilesTable {
   avatar_attachment_id: string | null;
   banner_attachment_id: string | null;
   banner_color: number | null;
+  banner_color_end: number | null;
+  look: ColumnType<unknown, string | undefined, string>;
   accent_color: number | null;
   bio: string | null;
   pronouns: string | null;

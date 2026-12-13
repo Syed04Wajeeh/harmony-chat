@@ -3,6 +3,9 @@ import type { Role } from '@harmony/shared';
 import { useChannelPeople } from '../hooks/useChannelPeople.js';
 import { memberColor } from '../hooks/usePermission.js';
 import { roleColorStyle } from '../lib/roleColor.js';
+import { nameProps } from '../looks/names.js';
+import { Nameplate } from '../looks/Nameplate.js';
+import { useLook } from '../looks/useLook.js';
 import { loadRoles } from '../store/actions.js';
 import { useProfiles } from '../store/profiles.js';
 import { useApp } from '../store/store.js';
@@ -17,19 +20,17 @@ function MemberRow({ userId, guildId }: { userId: string; guildId: string }) {
   const color = useApp((state) => memberColor(state, guildId, userId));
   const status = usePresenceOf(userId);
   const custom = useProfiles((state) => state.summaries[userId]);
+  const look = useLook(userId);
   if (!user) return null;
   const said = status !== 'offline' && (custom?.statusEmoji || custom?.statusText);
   return (
     <li>
       <ProfilePopover userId={userId}>
         <button className="member-row" data-offline={status === 'offline' ? '' : undefined}>
+          {look?.nameplate && <Nameplate id={look.nameplate} />}
           <Avatar user={user} size={36} status={status} />
           <span className="member-text">
-            <span
-              className="member-name"
-              data-role={color !== null || undefined}
-              style={roleColorStyle(color)}
-            >
+            <span className="member-name" {...nameProps(look, color)}>
               {nickname || user.displayName}
             </span>
             {said ? (

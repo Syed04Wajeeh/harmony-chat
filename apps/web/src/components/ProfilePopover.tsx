@@ -8,18 +8,19 @@ import { api } from '../api/client.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
 import { useIsDesktop } from '../hooks/useMediaQuery.js';
 import { channelPath } from '../lib/paths.js';
-import { profileStyle } from '../lib/profileColor.js';
 import { roleColorStyle } from '../lib/roleColor.js';
+import { nameProps } from '../looks/names.js';
+import { useLook } from '../looks/useLook.js';
 import { openDm, loadRoles } from '../store/actions.js';
 import { useProfiles } from '../store/profiles.js';
 import { appStore, useApp } from '../store/store.js';
 import { useUi } from '../store/ui.js';
-import { Avatar } from './Avatar.js';
 import { EmojiValue } from './Emoji.js';
 import { ChatIcon } from './Icons.js';
 import { Markdown } from './Markdown.js';
 import { Modal } from './Overlay.js';
 import { PerkBadge } from './PerkBadge.js';
+import { ProfileFace } from './ProfileFace.js';
 
 const LABELS = {
   online: 'Online',
@@ -52,6 +53,7 @@ export function ProfileCard({ userId, guildId, close }: CardProps) {
   const roles = useApp((state) => (guildId ? state.roles[guildId] : undefined));
   const status = usePresenceOf(userId);
   const version = useProfiles((state) => state.versions[userId] ?? 0);
+  const look = useLook(userId);
   const access = useGuildAccess(guildId ?? '');
   const navigate = useNavigate();
   const [data, setData] = useState<UserProfileResponse | null>(null);
@@ -84,102 +86,81 @@ export function ProfileCard({ userId, guildId, close }: CardProps) {
   }
 
   return (
-    <div
-      className="profile-card"
-      data-harmony="profile-card"
-      style={profileStyle(profile?.accentColor)}
-    >
-      <div
-        className="profile-banner"
-        style={
-          profile?.bannerUrl
-            ? { backgroundImage: `url("${profile.bannerUrl}")` }
-            : profileStyle(null, profile?.bannerColor)
-        }
-      />
-      <div className="profile-head">
-        <Avatar
-          user={profile ? { ...user, avatarUrl: profile.avatarUrl } : user}
-          size={80}
-          status={status}
-        />
+    <ProfileFace user={user} profile={profile} look={look} status={status}>
+      <div className="profile-name">
+        <span {...nameProps(look)}>{nickname || user.displayName}</span>
+        {profile && profile.perks.length > 0 && (
+          <PerkBadge perk={profile.perks[0] ?? 'animated_avatar'} locked={false} />
+        )}
       </div>
-      <div className="profile-body">
-        <div className="profile-name">
-          {nickname || user.displayName}
-          {profile && profile.perks.length > 0 && (
-            <PerkBadge perk={profile.perks[0] ?? 'animated_avatar'} locked={false} />
+      <div className="profile-sub">
+        {nickname ? `${user.displayName} · ` : ''}
+        {profile?.pronouns && <span>{profile.pronouns} · </span>}
+        {LABELS[status]}
+      </div>
+      {profile && (profile.statusEmoji || profile.statusText) && (
+        <div className="profile-custom-status">
+          {profile.statusEmoji && <EmojiValue value={profile.statusEmoji} />}
+          {profile.statusText && <span>{profile.statusText}</span>}
+        </div>
+      )}
+      {profile?.bio && (
+        <section className="profile-section">
+          <h3>About me</h3>
+          <div className="profile-bio">
+            <Markdown
+              content={profile.bio}
+              nameOf={(id) => appStore.getState().users[id]?.displayName}
+              meId={meId ?? ''}
+            />
+          </div>
+        </section>
+      )}
+      {memberRoles.length > 0 && (
+        <section className="profile-section">
+          <h3>Roles</h3>
+          <ul className="profile-roles">
+            {memberRoles.map((role) => (
+              <li
+                key={role.id}
+                className="role-chip role-colored"
+                style={roleColorStyle(role.color)}
+                data-role={role.color !== null || undefined}
+              >
+                {role.name}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {data && (
+        <section className="profile-section">
+          <h3>Member since</h3>
+          <p className="profile-dates">
+            {data.member && <span>This server: {dateOf(data.member.joinedAt)}</span>}
+            <span>Harmony: {dateOf(data.createdAt)}</span>
+          </p>
+        </section>
+      )}
+      {userId !== meId && !user.isBot && (
+        <div className="profile-actions">
+          <button className="button button-primary" onClick={() => void message()}>
+            <ChatIcon width={18} height={18} /> Message
+          </button>
+          {guildId && access.has('manage_roles') && (
+            <button
+              className="button"
+              onClick={() => {
+                close();
+                void navigate(`/settings/server/${guildId}/members`);
+              }}
+            >
+              Manage roles
+            </button>
           )}
         </div>
-        <div className="profile-sub">
-          {nickname ? `${user.displayName} · ` : ''}
-          {profile?.pronouns && <span>{profile.pronouns} · </span>}
-          {LABELS[status]}
-        </div>
-        {profile && (profile.statusEmoji || profile.statusText) && (
-          <div className="profile-custom-status">
-            {profile.statusEmoji && <EmojiValue value={profile.statusEmoji} />}
-            {profile.statusText && <span>{profile.statusText}</span>}
-          </div>
-        )}
-        {profile?.bio && (
-          <section className="profile-section">
-            <h3>About me</h3>
-            <div className="profile-bio">
-              <Markdown
-                content={profile.bio}
-                nameOf={(id) => appStore.getState().users[id]?.displayName}
-                meId={meId ?? ''}
-              />
-            </div>
-          </section>
-        )}
-        {memberRoles.length > 0 && (
-          <section className="profile-section">
-            <h3>Roles</h3>
-            <ul className="profile-roles">
-              {memberRoles.map((role) => (
-                <li
-                  key={role.id}
-                  className="role-chip role-colored"
-                  style={roleColorStyle(role.color)}
-                  data-role={role.color !== null || undefined}
-                >
-                  {role.name}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {data && (
-          <section className="profile-section">
-            <h3>Member since</h3>
-            <p className="profile-dates">
-              {data.member && <span>This server: {dateOf(data.member.joinedAt)}</span>}
-              <span>Harmony: {dateOf(data.createdAt)}</span>
-            </p>
-          </section>
-        )}
-        {userId !== meId && !user.isBot && (
-          <div className="profile-actions">
-            <button className="button button-primary" onClick={() => void message()}>
-              <ChatIcon width={18} height={18} /> Message
-            </button>
-            {guildId && access.has('manage_roles') && (
-              <button
-                className="button"
-                onClick={() => {
-                  close();
-                  void navigate(`/settings/server/${guildId}/members`);
-                }}
-              >
-                Manage roles
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </ProfileFace>
   );
 }
 

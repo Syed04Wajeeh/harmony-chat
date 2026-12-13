@@ -6,6 +6,9 @@ import { changeStatus } from '../store/actions.js';
 import { useApp } from '../store/store.js';
 import { Avatar, StatusDot } from './Avatar.js';
 import { SettingsIcon } from './Icons.js';
+import { nameProps } from '../looks/names.js';
+import { Nameplate } from '../looks/Nameplate.js';
+import { useLook } from '../looks/useLook.js';
 import { ownShownStatus } from '../lib/presence.js';
 import { useProfiles } from '../store/profiles.js';
 import { EmojiValue } from './Emoji.js';
@@ -30,6 +33,7 @@ export function UserPanel() {
   const me = useApp((state) => state.me);
   const live = useApp((state) => (state.me ? state.presence[state.me.id] : undefined));
   const summary = useProfiles((state) => (me ? state.summaries[me.id] : undefined));
+  const look = useLook(me?.id ?? '');
   const [editing, setEditing] = useState(false);
   const statusDialog = useLinger(editing);
   if (!me) return null;
@@ -44,9 +48,12 @@ export function UserPanel() {
           className="user-panel-button"
           aria-label={`Status: ${current?.label ?? ''}. Change status`}
         >
+          {look?.nameplate && <Nameplate id={look.nameplate} />}
           <Avatar user={me} size={40} status={shown} />
           <span className="user-panel-text">
-            <span className="user-panel-name">{me.displayName}</span>
+            <span className="user-panel-name" {...nameProps(look)}>
+              {me.displayName}
+            </span>
             <span className="user-panel-status">
               {custom ? (
                 <>

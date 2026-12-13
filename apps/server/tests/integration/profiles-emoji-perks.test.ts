@@ -1,7 +1,14 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Attachment, GuildEmoji, Message, UserProfileResponse } from '@harmony/shared';
+import {
+  PLAIN_LOOK,
+  type Attachment,
+  type GuildEmoji,
+  type ListUsersResponse,
+  type Message,
+  type UserProfileResponse,
+} from '@harmony/shared';
 import { LocalDiskStorage } from '../../src/uploads/storage.js';
 import { UploadCleaner } from '../../src/modules/uploads/cleaner.js';
 import {
@@ -277,6 +284,68 @@ describe('profiles, custom emoji and perks', () => {
 
       const reset = await set({ avatarAttachmentId: null });
       expect(reset.status).toBe(204);
+    });
+
+    it('lets a look be worn, changed part by part and hidden with the profile styles perk', async () => {
+      const [user, friend] = [unique('look'), unique('lookf')];
+      await createGuild(infra.db, user, [friend]);
+      const id = await ensureUser(infra.db, user);
+      const patch = (look: unknown) =>
+        call(user)('/api/me/profile', { method: 'PATCH', body: { look } });
+      const seen = async () =>
+        ((await call(friend)('/api/users')).body as ListUsersResponse).profiles[id]?.look ?? null;
+
+      expect((await patch({ decoration: 'crown' })).body).toMatchObject({
+        code: 'perk_required',
+      });
+      // Taking everything off needs no perk.
+      expect((await patch(null)).status).toBe(204);
+
+      await grant(id, 'profile_styles');
+      expect((await patch({ decoration: 'not-a-decoration' })).status).toBe(400);
+      expect((await patch({ nameColors: [1, 2, 3] })).status).toBe(400);
+      // Quick picks arrive as separate requests and each keeps the other's part.
+      const picks = await Promise.all([
+        patch({ decoration: 'crown' }),
+        patch({ nameColors: [0xff0000, 0x00ff00] }),
+        patch({ nameFont: 'pixel' }),
+      ]);
+      expect(picks.map((res) => res.status)).toEqual([204, 204, 204]);
+      const worn = {
+        ...PLAIN_LOOK,
+        decoration: 'crown',
+        nameColors: [0xff0000, 0x00ff00],
+        nameFont: 'pixel',
+      };
+      expect(await seen()).toEqual(worn);
+      const profile = (await call(friend)(`/api/users/${id}/profile`)).body as UserProfileResponse;
+      expect(profile.profile.look).toEqual(worn);
+
+      const socket = await TestSocket.connect(target, friend);
+      await call(admin)(`/api/admin/users/${id}/perks/profile_styles`, { method: 'DELETE' });
+      const [hidden] = await socket.waitFor('user.updated');
+      expect(hidden?.profile.look).toBeNull();
+      expect(await seen()).toBeNull();
+      await socket.close();
+      // It was kept, so it is back with the perk.
+      await grant(id, 'profile_styles');
+      expect(await seen()).toEqual(worn);
+      expect((await patch(null)).status).toBe(204);
+      expect(await seen()).toBeNull();
+    });
+
+    it('stores a banner as a blend of two colors', async () => {
+      const user = unique('blend');
+      const id = await ensureUser(infra.db, user);
+      await call(user)('/api/me/profile', {
+        method: 'PATCH',
+        body: { bannerColor: 0xff9a5a, bannerColorEnd: 0xc73a7d },
+      });
+      const read = async () =>
+        ((await call(user)(`/api/users/${id}/profile`)).body as UserProfileResponse).profile;
+      expect(await read()).toMatchObject({ bannerColor: 0xff9a5a, bannerColorEnd: 0xc73a7d });
+      await call(user)('/api/me/profile', { method: 'PATCH', body: { bannerColorEnd: null } });
+      expect(await read()).toMatchObject({ bannerColor: 0xff9a5a, bannerColorEnd: null });
     });
 
     it('uploaded avatars replace the Tailscale picture until reset', async () => {

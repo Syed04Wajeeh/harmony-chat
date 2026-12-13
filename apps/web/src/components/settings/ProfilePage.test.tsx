@@ -18,6 +18,8 @@ vi.mock('../../api/client.js', () => ({
           userId: '1',
           accentColor: null,
           bannerColor: null,
+          bannerColorEnd: null,
+          look: null,
           bannerUrl: null,
           avatarUrl: null,
           providerAvatarUrl: null,

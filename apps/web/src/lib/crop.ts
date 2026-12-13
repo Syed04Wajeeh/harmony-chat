@@ -1,9 +1,9 @@
 export interface CropState {
-  /** Edge of the square viewport in CSS pixels. */
-  viewport: number;
+  /** Size of the viewport in CSS pixels. */
+  viewport: { width: number; height: number };
   imageWidth: number;
   imageHeight: number;
-  /** 1 fits the shorter side to the viewport; larger zooms in. */
+  /** 1 just covers the viewport; larger zooms in. */
   zoom: number;
   /** Offset of the image centre from the viewport centre, in viewport pixels. */
   offsetX: number;
@@ -13,28 +13,37 @@ export interface CropState {
 export const MAX_ZOOM = 4;
 
 export function scaleOf({ viewport, imageWidth, imageHeight, zoom }: CropState): number {
-  return (viewport / Math.min(imageWidth, imageHeight)) * zoom;
+  return Math.max(viewport.width / imageWidth, viewport.height / imageHeight) * zoom;
 }
 
 /** Keeps the image covering the whole viewport. */
 export function clampOffset(state: CropState): { offsetX: number; offsetY: number } {
   const scale = scaleOf(state);
-  const limit = (size: number) => Math.max(0, (size * scale - state.viewport) / 2);
-  const clamp = (value: number, max: number) => Math.min(max, Math.max(-max, value));
+  const clamp = (value: number, size: number, viewport: number) => {
+    const limit = Math.max(0, (size * scale - viewport) / 2);
+    return Math.min(limit, Math.max(-limit, value));
+  };
   return {
-    offsetX: clamp(state.offsetX, limit(state.imageWidth)),
-    offsetY: clamp(state.offsetY, limit(state.imageHeight)),
+    offsetX: clamp(state.offsetX, state.imageWidth, state.viewport.width),
+    offsetY: clamp(state.offsetY, state.imageHeight, state.viewport.height),
   };
 }
 
-/** The square of the source image the viewport shows, in source pixels. */
-export function cropRect(state: CropState): { x: number; y: number; size: number } {
+/** The part of the source image the viewport shows, in source pixels. */
+export function cropRect(state: CropState): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
   const scale = scaleOf(state);
   const { offsetX, offsetY } = clampOffset(state);
-  const size = state.viewport / scale;
+  const width = state.viewport.width / scale;
+  const height = state.viewport.height / scale;
   return {
-    x: (state.imageWidth * scale - state.viewport) / 2 / scale - offsetX / scale,
-    y: (state.imageHeight * scale - state.viewport) / 2 / scale - offsetY / scale,
-    size,
+    x: (state.imageWidth - width) / 2 - offsetX / scale,
+    y: (state.imageHeight - height) / 2 - offsetY / scale,
+    width,
+    height,
   };
 }
