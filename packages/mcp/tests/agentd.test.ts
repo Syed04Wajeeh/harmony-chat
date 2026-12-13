@@ -210,7 +210,8 @@ describe('harmony-agentd', () => {
     await d.close();
     const open = await start({ HARMONY_HOOK_INCLUDE_TEXT: '1' });
     await open.handle(prompt);
-    await flush(open);
+    // The new daemon first clears the cards the old one left.
+    await until(() => text(panelView(sessionPanelKey)).includes('login page'));
     expect(card().headline).toBe('fix the login page');
     await open.handle(
       ev({ hook_event_name: 'Stop', last_assistant_message: 'The button fits now.' }),
