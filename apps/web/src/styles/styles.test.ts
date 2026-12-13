@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   COLOR_TOKENS,
@@ -9,7 +10,7 @@ import {
   type ColorToken,
 } from '@harmony/shared';
 
-const dir = path.dirname(new URL(import.meta.url).pathname);
+const dir = path.dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(dir).filter((name) => name.endsWith('.css'));
 /** The only files allowed to hold raw color values (docs/theming.md). */
 const TOKEN_FILES = new Set(['palette.css', 'tokens.css']);

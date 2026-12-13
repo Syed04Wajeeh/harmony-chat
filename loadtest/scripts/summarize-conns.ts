@@ -4,11 +4,12 @@
 // CPU and RSS are the docker-stats / VmRSS samples taken every 2 s while k6 ran (first ramp+hold
 // seconds only, so the idle tail is not averaged in). Rates are totals over ramp+hold seconds.
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const [prefix, rampArg, holdArg] = process.argv.slice(2);
 if (!prefix || !rampArg || !holdArg)
   throw new Error('usage: summarize-conns.ts <prefix> <ramp> <hold>');
-const dir = new URL('../results/', import.meta.url).pathname;
+const dir = fileURLToPath(new URL('../results/', import.meta.url));
 const wall = Number(rampArg) + Number(holdArg);
 
 const k6 = (
