@@ -58,6 +58,8 @@ export const Bot = z.object({
   delivery: z.object({ interactions: DeliveryMode, events: DeliveryMode }),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
+  /** The servers it was added to. */
+  guildIds: z.array(Id),
 });
 export type Bot = z.infer<typeof Bot>;
 

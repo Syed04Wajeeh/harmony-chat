@@ -284,6 +284,11 @@ describe('bot accounts and authentication', () => {
       body: { botId: theirBot.bot.id },
     });
     expect(stolen.status).toBe(404);
+
+    expect(bot.guildIds).toEqual([]);
+    await addBotToGuild(target, owner, mine, bot.id);
+    const listed = await api(target, owner)(`/api/bots/${bot.id}`);
+    expect(listed.body).toMatchObject({ guildIds: [mine] });
   });
 
   it('rotating the token revokes the old one immediately', async () => {
