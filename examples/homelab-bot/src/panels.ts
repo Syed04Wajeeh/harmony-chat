@@ -51,13 +51,6 @@ function statusBlocks(title: string, items: Item[], id: string): Block[] {
   return blocks;
 }
 
-const stamp = (now: Date): Block => ({
-  type: 'markdown',
-  id: 'updated',
-  // Minute precision: the panel is rewritten at most once a minute for the clock alone.
-  text: `Updated ${now.toISOString().slice(11, 16)} UTC`,
-});
-
 function button(verb: Verb, target: Target, permission: string): Button {
   const word = verb === 'restart' ? 'Restart' : verb === 'stop' ? 'Stop' : 'Start';
   return {
@@ -116,7 +109,6 @@ export interface ContainersInput {
   status: readonly Target[];
   infos: ReadonlyMap<string, ContainerInfo>;
   permission: string;
-  now: Date;
 }
 
 /** `containers`, plus `containers-2`... when the controls do not fit in one panel. */
@@ -163,19 +155,18 @@ export function containerPanels(input: ContainersInput): Record<string, PanelVie
     return buttons.length > 0 ? [buttons] : [];
   });
   const controls = actionBlocks(groups, 'ctl');
-  const tail = stamp(input.now);
 
   const panels: Record<string, PanelView> = {};
-  const room = MAX_BLOCKS - head.length - 1;
+  const room = MAX_BLOCKS - head.length;
   const first = controls.slice(0, Math.max(0, room));
-  panels['containers'] = { title: 'Containers', blocks: [...head, ...first, tail] };
+  panels['containers'] = { title: 'Containers', blocks: [...head, ...first] };
   let rest = controls.slice(first.length);
   for (let n = 2; rest.length > 0; n++) {
     panels[`containers-${String(n)}`] = {
       title: 'Containers (continued)',
-      blocks: [...rest.slice(0, MAX_BLOCKS - 1), tail],
+      blocks: rest.slice(0, MAX_BLOCKS),
     };
-    rest = rest.slice(MAX_BLOCKS - 1);
+    rest = rest.slice(MAX_BLOCKS);
   }
   return panels;
 }
@@ -186,7 +177,6 @@ export interface GamesInput {
     resources: GameResources | undefined;
   }[];
   permission: string;
-  now: Date;
 }
 
 export function gameItem(name: string, r: GameResources | undefined): Item {
@@ -213,10 +203,7 @@ export function gamesPanel(input: GamesInput): PanelView {
   if (input.servers.length === 0) {
     return {
       title: 'Game servers',
-      blocks: [
-        { type: 'markdown', text: 'No game servers are visible to this bot.' },
-        stamp(input.now),
-      ],
+      blocks: [{ type: 'markdown', text: 'No game servers are visible to this bot.' }],
     };
   }
   const up = input.servers.filter((s) => s.resources?.state === 'running').length;
@@ -241,10 +228,10 @@ export function gamesPanel(input: GamesInput): PanelView {
     ),
     ...actionBlocks(groups, 'pwr'),
   ];
-  return { title: 'Game servers', blocks: [...blocks.slice(0, MAX_BLOCKS - 1), stamp(input.now)] };
+  return { title: 'Game servers', blocks: blocks.slice(0, MAX_BLOCKS) };
 }
 
-export function monitorsPanel(monitors: readonly Monitor[], now: Date): PanelView {
+export function monitorsPanel(monitors: readonly Monitor[]): PanelView {
   const itemOf = (m: Monitor): Item => ({
     label: m.name,
     state:
@@ -276,5 +263,5 @@ export function monitorsPanel(monitors: readonly Monitor[], now: Date): PanelVie
   for (const [group, items] of groups) {
     blocks.push(...statusBlocks(group || 'Monitors', items, `group-${String(++n)}`));
   }
-  return { title: 'Monitors', blocks: [...blocks.slice(0, MAX_BLOCKS - 1), stamp(now)] };
+  return { title: 'Monitors', blocks: blocks.slice(0, MAX_BLOCKS) };
 }

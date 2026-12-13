@@ -107,16 +107,16 @@ export function renderRun(run: Run, options: RunOptions, now: number): PanelView
       label: 'Status',
       value: LABELS[run.status],
       tone: TONES[run.status],
-      span: 1,
+      // The headline says it.
+      details: true,
     },
     {
       type: 'stat',
       id: 'steps',
       label: 'Steps',
       value: run.totalSteps ? `${String(shown)} / ${String(run.totalSteps)}` : run.steps,
-      span: 1,
     },
-    { type: 'stat', id: 'elapsed', label: 'Elapsed', value: formatDuration(elapsed), span: 1 },
+    { type: 'stat', id: 'elapsed', label: 'Elapsed', value: formatDuration(elapsed) },
   ];
   if (run.totalSteps) {
     blocks.push({
@@ -137,7 +137,7 @@ export function renderRun(run: Run, options: RunOptions, now: number): PanelView
     pairs.push({ key: 'Cancelled by', value: clip(run.cancelledBy.displayName, 300) });
   }
   if (run.link) pairs.push({ key: 'Link', value: clip(run.link, 300) });
-  blocks.push({ type: 'kv', id: 'info', pairs });
+  blocks.push({ type: 'kv', id: 'info', details: true, pairs });
   if (run.notes.length > 0) {
     const lines = run.notes.map((note) => `- \`${clock(note.at)}\` ${note.text}`).join('\n');
     blocks.push({ type: 'markdown', id: 'notes', text: clip(`**Recent notes**\n${lines}`, 3900) });
@@ -161,7 +161,18 @@ export function renderRun(run: Run, options: RunOptions, now: number): PanelView
       ],
     });
   }
-  return { title: clip(`Agent run: ${run.title}`, 100), blocks };
+  const about = active ? run.step : run.summary;
+  const headline =
+    run.status === 'running'
+      ? run.step || 'Starting'
+      : about
+        ? `${LABELS[run.status]}: ${about}`
+        : LABELS[run.status];
+  return {
+    title: clip(`Agent run: ${run.title}`, 100),
+    headline: { text: clip(headline, 120), tone: TONES[run.status] },
+    blocks,
+  };
 }
 
 export type RunSnapshot = Omit<Run, 'abort' | 'cancelledBy'>;

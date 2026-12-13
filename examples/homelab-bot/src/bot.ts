@@ -16,10 +16,11 @@ export interface Deps {
   pterodactyl: PterodactylClient | undefined;
   permissions: Pick<PermissionChecker, 'has'>;
   log: Log;
-  now?: () => Date;
   cooldown?: Cooldown;
   monitors?: () => Promise<Monitor[]>;
 }
+
+const HEARTBEAT_SECONDS = 60;
 
 const PAST: Record<Verb, string> = { start: 'started', stop: 'stopped', restart: 'restarted' };
 
@@ -58,7 +59,7 @@ export class HomelabBot {
   private guildId = '';
   private dashboardId = '';
   private opsId: string | undefined;
-  private readonly published = new Map<string, string>();
+  private readonly published = new Map<string, { body: string; at: number }>();
   private lastGames: { id: string; name: string; suspended: boolean }[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private refreshing: Promise<void> | undefined;
@@ -204,20 +205,23 @@ export class HomelabBot {
 
   private async publish(key: string, view: PanelView): Promise<void> {
     const body = JSON.stringify(view);
-    if (this.published.get(key) === body) return;
-    await this.deps.api.putPanel(this.dashboardId, key, view);
-    this.published.set(key, body);
+    const now = Date.now();
+    const last = this.published.get(key);
+    // An unchanged panel is still written now and then, so Harmony knows the bot is alive.
+    if (last?.body === body && now - last.at < HEARTBEAT_SECONDS * 1000) return;
+    await this.deps.api.putPanel(this.dashboardId, key, {
+      ...view,
+      refreshSeconds: HEARTBEAT_SECONDS + this.deps.config.refreshSeconds,
+    });
+    this.published.set(key, { body, at: now });
   }
 
   panels(snap: Snapshot): Record<string, PanelView> {
     const { config, docker } = this.deps;
-    const now = (this.deps.now ?? (() => new Date()))();
     const down = (title: string, why: string): PanelView => ({
       title,
-      blocks: [
-        { type: 'markdown', text: `**${title} unavailable.** ${why}` },
-        { type: 'markdown', text: `Updated ${now.toISOString().slice(11, 16)} UTC` },
-      ],
+      headline: { text: `${title} unavailable`, tone: 'bad' },
+      blocks: [{ type: 'markdown', text: why }],
     });
     const out: Record<string, PanelView> = {};
     if (docker) {
@@ -229,19 +233,18 @@ export class HomelabBot {
             status: this.registry.targets.filter((t) => t.kind === 'docker' && !t.control),
             infos: snap.containers,
             permission: config.harmony.rolePermission,
-            now,
           }),
         );
       } else out['containers'] = down('Containers', 'The Docker proxy did not answer.');
     }
     if (this.deps.pterodactyl) {
       out['games'] = snap.games
-        ? gamesPanel({ servers: snap.games, permission: config.harmony.rolePermission, now })
+        ? gamesPanel({ servers: snap.games, permission: config.harmony.rolePermission })
         : down('Game servers', 'The game panel did not answer.');
     }
     if (config.kuma) {
       out['monitors'] = snap.monitors
-        ? monitorsPanel(snap.monitors, now)
+        ? monitorsPanel(snap.monitors)
         : down('Monitors', 'Uptime Kuma did not answer.');
     }
     return out;
