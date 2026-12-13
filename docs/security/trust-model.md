@@ -133,25 +133,36 @@ LiveKit, and one way in that does not pass through Tailscale Serve, because Serv
 
 - **Who gets in is decided by the app, not by LiveKit.** `POST /api/voice/channels/:id/join` checks
   membership, `view_channel`, `connect_voice` and the limits, then signs a pass for one channel and
-  one person that is valid for 60 seconds. It allows publishing a microphone only, and only with
-  `speak_voice` and no moderator mute. Rooms are never created by a client.
+  one person that is valid for 60 seconds. It names what may be sent: the microphone with
+  `speak_voice` and no moderator mute; the camera and the screen each only with `speak_voice` and
+  `share_video` and while an admin has that kind switched on. LiveKit refuses everything else, so a
+  changed client gains nothing. Rooms are never created by a client.
 - **Who stays in is checked again.** A permission change, kick, deleted channel or revoked login
   makes the app compare everyone in a call with their rights and cut what no longer fits. The same
   comparison runs every 15 seconds (`VOICE_SWEEP_MS`), so a lost message delays removal by that long
-  at most while the media server answers. A pass used a second time within its minute gets
+  at most while the media server answers. Switching cameras or screen sharing off works the same way:
+  LiveKit takes the running ones out of the call. A pass used a second time within its minute gets
   nobody further: the same comparison cuts the connection if the rights are gone.
-- **Not end-to-end encrypted.** Sound is encrypted between each device and the server and decrypted
-  inside the LiveKit container to be passed on. The host can listen, as it can read messages.
+- **Who sees a picture.** Everyone who may join the channel can be sent every camera and shared screen
+  in it; there is no separate permission to watch. The app asks for a shared screen only when its
+  user presses Watch. The list of viewers is what the apps report about themselves, so a changed
+  client could watch without being on it.
+- **The highest quality is a limit the app keeps, not the server.** LiveKit checks what kind of
+  picture someone sends, not its size. A changed client could send a larger one.
+- **Not end-to-end encrypted.** Sound and pictures are encrypted between each device and the server and decrypted
+  inside the LiveKit container to be passed on. The host can listen and look, as it can read messages.
   Harmony records nothing, and the LiveKit service that can record (Egress) is not part of the stack.
 - **No address leaks to outsiders.** LiveKit's default is to ask public STUN servers; both sides have
-  that switched off. The people in a call send sound to the server only, never to each other.
+  that switched off. The people in a call send sound and pictures to the server only, never to each other.
 - **The secret** `LIVEKIT_API_SECRET` is in `.env`. It is shared by the app and LiveKit and never
   reaches a browser. nginx blanks the proxy secret, the cookies and the identity headers before it
   forwards to LiveKit, and does not log these requests, because the pass is in their address.
-- **The microphone.** The app sends no `Permissions-Policy` or CSP that concerns it: browsers allow
-  the microphone to the page's own origin only, and ask the person first. Harmony opens it when
-  someone joins a channel where they may speak or runs the microphone test, and stops it when the
-  call ends.
+- **The microphone, the camera and the screen.** The app sends no `Permissions-Policy` or CSP that
+  concerns them: browsers allow them to the page's own origin only, and ask the person first. Harmony
+  opens the microphone when someone joins a channel where they may speak or runs the microphone test,
+  and the camera only when its button or its test is pressed. What of the screen is shown is picked
+  in the browser's own window every time. All of them stop when the call ends, and the camera and
+  the screen also when the person changes to another voice channel.
 
 ## What we trust (residual risk)
 
