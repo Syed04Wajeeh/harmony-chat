@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
 const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:15173';
+const webPort = new URL(baseURL).port || '15173';
+const apiPort = process.env['E2E_API_PORT'] ?? '18080';
 const screenshots = process.env['E2E_SCREENSHOTS'] === '1';
 
 const iPhone =
@@ -64,12 +66,12 @@ export default defineConfig({
     : [
         {
           command: 'pnpm --filter @harmony/server exec tsx src/server.ts',
-          url: 'http://127.0.0.1:18080/healthz',
+          url: `http://127.0.0.1:${apiPort}/healthz`,
           reuseExistingServer: true,
           env: {
             NODE_ENV: 'development',
             DEV_AUTH_LOGIN: 'dev@example.com',
-            PORT: '18080',
+            PORT: apiPort,
             HOST: '127.0.0.1',
             PUBLIC_ORIGIN: baseURL,
             DATABASE_URL:
@@ -89,11 +91,10 @@ export default defineConfig({
           },
         },
         {
-          command:
-            'pnpm --filter @harmony/web exec vite --port 15173 --host 127.0.0.1 --strictPort',
-          url: 'http://127.0.0.1:15173',
+          command: `pnpm --filter @harmony/web exec vite --port ${webPort} --host 127.0.0.1 --strictPort`,
+          url: `http://127.0.0.1:${webPort}`,
           reuseExistingServer: true,
-          env: { VITE_API_TARGET: 'http://127.0.0.1:18080' },
+          env: { VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
         },
       ],
 });
