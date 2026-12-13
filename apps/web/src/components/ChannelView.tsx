@@ -36,13 +36,15 @@ import { MessageSheet } from './MessageSheet.js';
 import { useSettings } from '../store/settings.js';
 import { ConfirmDialog } from './Overlay.js';
 import { TypingIndicator } from './TypingIndicator.js';
+import { VoiceRoomView } from '../voice/index.js';
 import type { Attachment } from '@harmony/shared';
 
 const NO_INTERACTIONS: readonly LocalInteraction[] = [];
 
-/** Dashboard channels show panels; every other channel is a message list. */
+/** Dashboard channels show panels and voice channels who is in them; the rest are messages. */
 export function ChannelView({ channelId }: { channelId: string }) {
   const kind = useApp((state) => state.channels[channelId]?.kind);
+  if (kind === 'voice') return <VoiceRoomView channelId={channelId} />;
   return kind === 'dashboard' ? (
     <DashboardView channelId={channelId} />
   ) : (

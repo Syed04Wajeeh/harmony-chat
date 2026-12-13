@@ -14,6 +14,7 @@ import {
   LockIcon,
   MenuIcon,
   SettingsIcon,
+  SpeakerIcon,
   UsersIcon,
 } from './Icons.js';
 import { ChannelSettingsDialog } from './dialogs/ChannelSettingsDialog.js';
@@ -83,8 +84,8 @@ export function ChannelHeader({ channel }: Props) {
   const dmStatus = usePresenceOf(channel.dmUser?.id ?? '');
 
   const isDm = channel.kind === 'dm';
-  // A dashboard has no messages to search or pin and no member list of its own.
-  const isDashboard = channel.kind === 'dashboard';
+  // Without messages there is nothing to search or pin, and no member list either.
+  const hasMessages = channel.kind !== 'dashboard' && channel.kind !== 'voice';
   const navBadge = Object.values(channels).reduce(
     (sum, c) =>
       sum + (c.id !== channel.id ? (c.kind === 'dm' ? c.unreadCount : c.mentionCount) : 0),
@@ -114,6 +115,8 @@ export function ChannelHeader({ channel }: Props) {
           <>
             {channel.kind === 'dashboard' ? (
               <DashboardIcon width={20} height={20} />
+            ) : channel.kind === 'voice' ? (
+              <SpeakerIcon width={20} height={20} />
             ) : channel.isPrivate ? (
               <LockIcon width={20} height={20} />
             ) : (
@@ -173,8 +176,8 @@ export function ChannelHeader({ channel }: Props) {
             )}
           </>
         )}
-        {!isDashboard && <ChannelHeaderSlots channelId={channel.id} />}
-        {!isDm && !isDashboard && (
+        {hasMessages && <ChannelHeaderSlots channelId={channel.id} />}
+        {!isDm && hasMessages && (
           <button
             className="icon-button"
             aria-label="Member list"

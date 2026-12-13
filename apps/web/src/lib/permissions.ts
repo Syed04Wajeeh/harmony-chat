@@ -13,6 +13,7 @@ export interface PermissionGroup {
 const CATEGORY_TITLES: Record<PermissionCategory, string> = {
   general: 'General',
   text: 'Messages',
+  voice: 'Voice',
   members: 'Members',
   management: 'Server management',
 };
@@ -20,13 +21,19 @@ const CATEGORY_TITLES: Record<PermissionCategory, string> = {
 /** Core permissions by category, then one group per module that defines any. */
 export function permissionGroups(
   modules: readonly GuildModule[],
-  { channelOnly = false }: { channelOnly?: boolean } = {},
+  {
+    channelOnly = false,
+    hide = [],
+  }: { channelOnly?: boolean; hide?: readonly PermissionCategory[] } = {},
 ): PermissionGroup[] {
   const groups: PermissionGroup[] = (Object.keys(CATEGORY_TITLES) as PermissionCategory[]).map(
     (category) => ({
       title: CATEGORY_TITLES[category],
       items: CORE_PERMISSIONS.filter(
-        (permission) => permission.category === category && (!channelOnly || permission.channel),
+        (permission) =>
+          permission.category === category &&
+          !hide.includes(category) &&
+          (!channelOnly || permission.channel),
       ),
     }),
   );

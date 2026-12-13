@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate } f
 import { useGlide } from '../../hooks/useGlide.js';
 import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 import { ArrowLeftIcon, ChevronRightIcon, CloseIcon } from '../Icons.js';
+import { VoiceBar } from '../../voice/index.js';
 import { Toasts } from '../Toasts.js';
 
 export interface SettingsNavItem {
@@ -85,6 +86,7 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
           {desktop && <span aria-hidden="true">ESC</span>}
         </button>
       </div>
+      <VoiceBar variant="strip" />
       <Toasts />
     </div>
   );

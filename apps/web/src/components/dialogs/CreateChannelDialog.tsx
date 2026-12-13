@@ -5,6 +5,7 @@ import { api } from '../../api/client.js';
 import { channelPath } from '../../lib/paths.js';
 import { attempt } from '../../store/actions.js';
 import { appStore } from '../../store/store.js';
+import { useVoice } from '../../store/voice.js';
 import { Modal } from '../Overlay.js';
 
 interface Props {
@@ -24,8 +25,9 @@ export function CreateChannelDialog({ guildId, open, onOpenChange }: Props) {
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [isPrivate, setPrivate] = useState(false);
-  const [kind, setKind] = useState<'text' | 'dashboard'>('text');
+  const [kind, setKind] = useState<'text' | 'dashboard' | 'voice'>('text');
   const [busy, setBusy] = useState(false);
+  const voiceOn = useVoice((state) => state.enabled);
   const navigate = useNavigate();
 
   async function submit(event: FormEvent) {
@@ -69,6 +71,20 @@ export function CreateChannelDialog({ guildId, open, onOpenChange }: Props) {
               <small>Messages, files and reactions.</small>
             </span>
           </label>
+          {voiceOn && (
+            <label className="kind-option" data-selected={kind === 'voice' || undefined}>
+              <input
+                type="radio"
+                name="channel-kind"
+                checked={kind === 'voice'}
+                onChange={() => setKind('voice')}
+              />
+              <span>
+                <strong>Voice</strong>
+                <small>Talk to each other live.</small>
+              </span>
+            </label>
+          )}
           <label className="kind-option" data-selected={kind === 'dashboard' || undefined}>
             <input
               type="radio"
@@ -106,7 +122,11 @@ export function CreateChannelDialog({ guildId, open, onOpenChange }: Props) {
         <label className="switch-row">
           <span>
             <strong>Private channel</strong>
-            <small>Only people you add can read it.</small>
+            <small>
+              {kind === 'voice'
+                ? 'Only people you add can join it.'
+                : 'Only people you add can read it.'}
+            </small>
           </span>
           <input
             type="checkbox"

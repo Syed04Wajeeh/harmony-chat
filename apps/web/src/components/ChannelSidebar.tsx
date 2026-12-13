@@ -10,7 +10,9 @@ import { appStore, useApp } from '../store/store.js';
 import { useGlide } from '../hooks/useGlide.js';
 import { useNow } from '../hooks/useNow.js';
 import { useLinger } from '../hooks/useLinger.js';
+import { useIsDesktop } from '../hooks/useMediaQuery.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
+import { VoiceBar, VoiceChannels } from '../voice/index.js';
 import { useCanManage } from './settings/ServerSettings.js';
 import { Avatar } from './Avatar.js';
 import { CreateChannelDialog } from './dialogs/CreateChannelDialog.js';
@@ -37,6 +39,7 @@ interface Props {
 }
 
 export function ChannelSidebar({ guildId, activeChannelId }: Props) {
+  const desktop = useIsDesktop();
   return (
     <aside
       className="channel-sidebar"
@@ -48,6 +51,7 @@ export function ChannelSidebar({ guildId, activeChannelId }: Props) {
       ) : (
         <GuildChannels key={guildId} guildId={guildId} activeChannelId={activeChannelId} />
       )}
+      {desktop && <VoiceBar variant="card" channelOnScreen={activeChannelId} />}
       <UserPanel />
     </aside>
   );
@@ -239,6 +243,7 @@ function GuildChannels({
             </li>
           ))}
         </ul>
+        <VoiceChannels guildId={guildId} activeChannelId={activeChannelId} />
         {dashboards.length > 0 && (
           <>
             <div className="channel-group-header">

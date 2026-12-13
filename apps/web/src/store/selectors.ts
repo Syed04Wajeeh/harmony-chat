@@ -38,10 +38,16 @@ export function dmUnread(channels: readonly ChannelSummary[]): UnreadSummary {
 export const sortGuilds = (guilds: readonly GuildSummary[]): GuildSummary[] =>
   [...guilds].sort((a, b) => a.name.localeCompare(b.name));
 
+const byName = (a: ChannelSummary, b: ChannelSummary) => (a.name ?? '').localeCompare(b.name ?? '');
+
+/** The channels to read; voice channels are only listed while voice is switched on. */
 export const guildChannels = (channels: readonly ChannelSummary[], guildId: string) =>
   channels
-    .filter((channel) => channel.guildId === guildId && channel.kind !== 'dm')
-    .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
+    .filter(({ guildId: id, kind }) => id === guildId && kind !== 'dm' && kind !== 'voice')
+    .sort(byName);
+
+export const voiceChannels = (channels: readonly ChannelSummary[], guildId: string) =>
+  channels.filter(({ guildId: id, kind }) => id === guildId && kind === 'voice').sort(byName);
 
 /** Most recently active conversation first. */
 export const sortDms = (channels: readonly ChannelSummary[]): ChannelSummary[] =>

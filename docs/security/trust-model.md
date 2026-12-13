@@ -115,7 +115,43 @@ controls only as a convenience and every request is checked again.
   below). Other tailnet peers and LAN devices cannot reach it directly; connecting to
   `<tailnet-ip>:8470` is refused. The only route in from the network is through Serve.
 - The app container publishes no ports.
+- With [voice](#voice-channels) installed, the media server publishes one UDP port on the server's
+  Tailscale address. Nothing else is reachable from the network, and without voice nothing is.
 - Postgres and Redis publish no ports and sit on the project's own Docker network.
+
+## Voice channels
+
+Voice is optional and not installed by default ([voice.md](../voice.md)). It adds one container,
+LiveKit, and one way in that does not pass through Tailscale Serve, because Serve cannot carry UDP.
+
+| Way in                            | Who can use it                              | What protects it                                                                                |
+| --------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `/livekit/rtc…` through Serve     | Anyone who can open Harmony's address       | A pass signed by the app; nginx forwards only this path and answers 404 for the rest            |
+| UDP 7882 on the Tailscale address | Devices on the tailnet that its ACLs let in | Encrypted WebRTC (DTLS-SRTP); packets that belong to no connection made with a pass are dropped |
+| LiveKit's admin API (`/twirp`)    | Containers on Harmony's Docker network      | The API secret; nginx never forwards it                                                         |
+| `POST /api/voice/webhook`         | Anyone who can open Harmony's address       | A signature over the body with the API secret; a valid call only makes the app look again       |
+
+- **Who gets in is decided by the app, not by LiveKit.** `POST /api/voice/channels/:id/join` checks
+  membership, `view_channel`, `connect_voice` and the limits, then signs a pass for one channel and
+  one person that is valid for 60 seconds. It allows publishing a microphone only, and only with
+  `speak_voice` and no moderator mute. Rooms are never created by a client.
+- **Who stays in is checked again.** A permission change, kick, deleted channel or revoked login
+  makes the app compare everyone in a call with their rights and cut what no longer fits. The same
+  comparison runs every 15 seconds (`VOICE_SWEEP_MS`), so a lost message delays removal by that long
+  at most while the media server answers. A pass used a second time within its minute gets
+  nobody further: the same comparison cuts the connection if the rights are gone.
+- **Not end-to-end encrypted.** Sound is encrypted between each device and the server and decrypted
+  inside the LiveKit container to be passed on. The host can listen, as it can read messages.
+  Harmony records nothing, and the LiveKit service that can record (Egress) is not part of the stack.
+- **No address leaks to outsiders.** LiveKit's default is to ask public STUN servers; both sides have
+  that switched off. The people in a call send sound to the server only, never to each other.
+- **The secret** `LIVEKIT_API_SECRET` is in `.env`. It is shared by the app and LiveKit and never
+  reaches a browser. nginx blanks the proxy secret, the cookies and the identity headers before it
+  forwards to LiveKit, and does not log these requests, because the pass is in their address.
+- **The microphone.** The app sends no `Permissions-Policy` or CSP that concerns it: browsers allow
+  the microphone to the page's own origin only, and ask the person first. Harmony opens it when
+  someone joins a channel where they may speak or runs the microphone test, and stops it when the
+  call ends.
 
 ## What we trust (residual risk)
 

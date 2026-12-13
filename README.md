@@ -172,6 +172,8 @@ tailscale serve --bg --https=18470 http://127.0.0.1:8470
 
 `ALLOWED_LOGINS` (comma-separated) limits access to specific tailnet users. Leave it empty to let anyone on the tailnet in. The first person to sign in becomes the instance admin and gets a starter server. Everyone after that joins no server until the admin picks a lobby server (Settings, Instance), but they can find each other under Home, All members, and invite people to a server by DM. To call the API without Serve, send the header Serve would add: `curl -H 'Tailscale-User-Login: you@example.com' http://127.0.0.1:8470/api/me`.
 
+Voice channels are optional and off. To add them, run `scripts/voice.sh on` and then `scripts/deploy.sh`; [docs/voice.md](docs/voice.md) has the details, including the one UDP port they use on your tailnet.
+
 To update later, run `scripts/deploy.sh`. It rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
 
 ## Local development
@@ -219,7 +221,7 @@ deploy/
 loadtest/      k6 scenarios, failover and cross-instance scripts, raw results
 examples/      echo bot, homelab operations bot, Uptime Kuma recipe, curl script for webhooks
 docs/          API, security, performance, modules, permissions, theming, screenshots
-scripts/       deploy.sh, check-links.mjs
+scripts/       deploy.sh, voice.sh, check-links.mjs
 ```
 
 ## Documentation
@@ -237,6 +239,7 @@ scripts/       deploy.sh, check-links.mjs
 | [docs/customization.md](docs/customization.md)                 | What users, server managers and admins can change                                                                                                     |
 | [docs/integrations.md](docs/integrations.md)                   | The machine ingress, webhook presets and templates, gateway bots, panels, schedules                                                                   |
 | [docs/agents.md](docs/agents.md)                               | The MCP server, approvals, run panels, the Claude Code hook and bot loop limits                                                                       |
+| [docs/voice.md](docs/voice.md)                                 | Voice channels: turning them on and off, the network they need, what they cost, how they are built                                                    |
 | [CHANGELOG.md](CHANGELOG.md)                                   | What changed in each release, with migration notes                                                                                                    |
 | [examples/](examples/uptime-kuma.md)                           | [Uptime Kuma](examples/uptime-kuma.md), [echo bot](examples/echo-bot/README.md), [homelab bot](examples/homelab-bot/README.md), `post-from-script.sh` |
 | [apps/desktop/README.md](apps/desktop/README.md)               | Building, releasing and signing the desktop app                                                                                                       |

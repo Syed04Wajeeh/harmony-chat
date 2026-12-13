@@ -7,6 +7,10 @@ const MESSAGES: Record<string, string> = {
   forbidden: 'You do not have permission to do that.',
   invalid_url: 'That is not a valid http or https URL.',
   command_conflict: 'Another bot already uses one of those command names in this server.',
+  voice_off: 'Voice is turned off on this server.',
+  voice_full: 'Too many people are in voice channels right now. Try again later.',
+  voice_unreachable:
+    'The voice server is not answering. Try again in a minute. If it keeps happening, tell the person who runs Harmony.',
   bot_limit: 'You have reached the limit of bots per person. Delete one to create another.',
 };
 

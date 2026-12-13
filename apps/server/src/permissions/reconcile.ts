@@ -35,7 +35,7 @@ export async function reconcileAccess(
       .selectFrom('channels')
       .select('id')
       .where('guild_id', '=', guildId)
-      .where('kind', 'in', ['text', 'dashboard'])
+      .where('kind', 'in', ['text', 'dashboard', 'voice'])
       .$if(scope.channelIds !== undefined, (qb) =>
         qb.where('id', 'in', [...(scope.channelIds ?? [])]),
       )

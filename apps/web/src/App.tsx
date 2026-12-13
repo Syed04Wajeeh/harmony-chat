@@ -29,6 +29,7 @@ import { UserModulePage } from './components/settings/UserModulePage.js';
 import { UserSettingsLayout } from './components/settings/UserSettings.js';
 import { TitleBar } from './components/TitleBar.js';
 import { Shell } from './routes/Shell.js';
+import { VoiceAdminPage, VoiceSettingsPage } from './voice/index.js';
 
 type Boot = { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
 
@@ -99,6 +100,8 @@ export function App() {
             <Route path="themes/:ref" element={<ThemeEditorPage />} />
             <Route path="advanced" element={<AdvancedAppearancePage />} />
             <Route path="behavior" element={<BehaviorPage />} />
+            <Route path="voice" element={<VoiceSettingsPage />} />
+            <Route path="voice-channels" element={<VoiceAdminPage />} />
             <Route path="desktop" element={<DesktopPage />} />
             <Route path="bots" element={<BotsPage />} />
             <Route path="bots/:botId" element={<BotDetailPage />} />

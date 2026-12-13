@@ -41,8 +41,8 @@ export type PresenceStatus = z.infer<typeof PresenceStatus>;
 export const Me = DirectoryUser.extend({ status: UserStatus });
 export type Me = z.infer<typeof Me>;
 
-/** A dashboard channel shows the panels bots publish instead of a message list. */
-export const ChannelKind = z.enum(['text', 'dm', 'dashboard']);
+/** A dashboard channel shows the panels bots publish instead of a message list; a voice channel is for talking. */
+export const ChannelKind = z.enum(['text', 'dm', 'dashboard', 'voice']);
 export type ChannelKind = z.infer<typeof ChannelKind>;
 
 export const ChannelName = z
@@ -159,8 +159,8 @@ export const CreateChannelBody = z.object({
   topic: ChannelTopic.optional(),
   /** Private channels are visible only to the members added to them. */
   isPrivate: z.boolean().default(false),
-  /** `dashboard` makes a channel that shows bot panels instead of messages. */
-  kind: z.enum(['text', 'dashboard']).default('text'),
+  /** `dashboard` shows bot panels instead of messages; `voice` (while voice is on) is for talking. */
+  kind: z.enum(['text', 'dashboard', 'voice']).default('text'),
 });
 export type CreateChannelBody = z.input<typeof CreateChannelBody>;
 
