@@ -578,11 +578,16 @@ kind `dashboard` shows its panels instead of a message list; in a text channel t
 in a strip above the messages. Guide with examples: [integrations](../integrations.md#panels-and-buttons).
 
 `Panel` = `{id, channelId, botId, key, view, version, pinned, position, createdAt, updatedAt}`.
-`version` starts at 1 and grows with every change. `PanelView` = `{title?: string (<=100), blocks: Block[] (1..24)}`,
+`version` starts at 1 and grows with every change. `PanelView` = `{title?: string (<=100), headline?: {text (<=120), tone?}, refreshSeconds?: 5..604800, blocks: Block[] (1..24)}`,
 the whole view at most 64 KiB serialized. Every block has an optional `id` (slug, unique in the view)
-and `span` (`1`, `2` or `"full"`). Block types: `stat`, `chart`, `table`, `status`, `progress`, `kv`,
+`span` (`1`, `2` or `"full"`) and `details` (boolean). Block types: `stat`, `chart`, `table`, `status`, `progress`, `kv`,
 `markdown`, `actions` and `agent`; the limits are in `PANEL_LIMITS` in
-[`panels.ts`](../../packages/shared/src/panels.ts). A `Button` = `{id (slug), label (<=40), style?: primary | secondary | danger, confirm?: {title, body?, confirmLabel?}, requiredPermission?: <permission key>}`.
+[`panels.ts`](../../packages/shared/src/panels.ts). `headline` is the line people read first, also when a
+pinned panel is folded; without it the client names the worst status or stat, or says that all is OK.
+A block with `details: true` waits behind **Show details**, one with `false` is always shown; without
+it the client shows numbers, problems, the first chart and a single row of buttons, and folds the
+rest unless it is short. `refreshSeconds` is how often the bot rewrites the panel: after three missed
+turns (and at least a minute) people see that it is out of date. A `Button` = `{id (slug), label (<=40), style?: primary | secondary | danger, confirm?: {title, body?, confirmLabel?}, requiredPermission?: <permission key>}`.
 
 An `agent` block shows one AI agent as a card: `state` (`needs_you`, `working`, `paused`, `stopping`,
 `done`, `ended`), `headline`, `project`, `startedAt`, and optionally `doing`, `result`, `endedAt`,
@@ -606,11 +611,11 @@ writer of its own panels. People get `403 bots_only`. Per-bot limit: `PANEL_RATE
 
 ### User endpoints
 
-| Endpoint                       | Behavior                                                                                                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/channels/:id/panels` | `{panels: Panel[]}` in display order; needs membership of the channel (`view_channel`). Bots with `channels.read` may read too. |
-| `PATCH /api/panels/:panelId`   | `{pinned}`; `manage_channels` or the channel's creator.                                                                         |
-| `DELETE /api/panels/:panelId`  | Same rule; `204`.                                                                                                               |
+| Endpoint                       | Behavior                                                                                                                                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/channels/:id/panels` | `{panels: Panel[], gatewayBotIds: string[]}`, panels in display order; `gatewayBotIds` are the bots among them with the `commands` scope and no interactions URL, whose buttons only work while they are connected; needs membership of the channel (`view_channel`). Bots with `channels.read` may read too. |
+| `PATCH /api/panels/:panelId`   | `{pinned}`; `manage_channels` or the channel's creator. `updatedAt` stays: it is the age of the bot's data.                                                                                                                                                                                                   |
+| `DELETE /api/panels/:panelId`  | Same rule; `204`.                                                                                                                                                                                                                                                                                             |
 
 ### Frames
 
@@ -1250,7 +1255,7 @@ Authorization: Bot hb_<botId>_<43 base64url characters>
 | Endpoint                                              | Notes                                                                                                                                                                                                                     |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `POST /api/bots`                                      | `{name, scopes?, interactionsUrl?, eventsUrl?, eventTypes?}` returns `201 {bot, token, signingSecret}`. Both secrets are shown only here. At most 20 bots each.                                                           |
-| `GET /api/bots`                                       | Your bots: `{bots: Bot[]}`.                                                                                                                                                                                               |
+| `GET /api/bots`                                       | Your bots: `{bots: Bot[]}`. `Bot.guildIds` are the servers it was added to.                                                                                                                                               |
 | `GET /api/bots/:id`, `PATCH /api/bots/:id`            | Update `name`, `scopes`, `interactionsUrl` (nullable), `eventsUrl` (nullable), `eventTypes`.                                                                                                                              |
 | `DELETE /api/bots/:id`                                | `204`. Revokes the token, removes the bot from every guild; its past messages stay.                                                                                                                                       |
 | `POST /api/bots/:id/token`                            | `{token}`; the old token stops working immediately.                                                                                                                                                                       |

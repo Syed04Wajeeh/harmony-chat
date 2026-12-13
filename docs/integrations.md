@@ -175,10 +175,20 @@ decision in `NOTES.md`.
 ## Panels and buttons
 
 Bots can publish dashboards: panels of stats, charts, tables and buttons that Harmony renders
-natively. Give the bot the `panels.write` scope (and `commands` plus an interactions URL if it has
-buttons), add it to the server, and make a channel of type **Dashboard** (or pin a panel in a text
-channel). The full reference is in the [protocol](api/protocol.md#panels-and-buttons); the
-[echo bot](../examples/echo-bot/README.md) publishes a working demo.
+natively.
+
+The short way: press **New bot** in a dashboard channel, in **User settings > My bots** or in
+**Server settings > Bots**. Name it, choose what it may do and where it starts, and copy its key.
+**Show a test panel** proves it works, and **Make it show your own things** has a ready sample for
+PowerShell, a shell, JavaScript and Python, or a description to paste into an AI assistant (that one
+does not contain the key). Addresses Harmony calls, the signing secret, events, commands and the
+delivery log are on the bot's page under **Developer**.
+
+By hand: give the bot the `panels.write` scope (and `commands` if it has buttons; it then needs a
+gateway connection or an interactions URL), add it to the server, and make a channel of type
+**Dashboard** (or pin a panel in a text channel). The full reference is in the
+[protocol](api/protocol.md#panels-and-buttons); the [echo bot](../examples/echo-bot/README.md)
+publishes a working demo.
 
 ```sh
 curl -X PUT $API/api/channels/$CHANNEL_ID/panels/host \
@@ -210,9 +220,15 @@ Blocks: `stat` (label, value, unit, delta, tone), `chart` (`line`, `bar` or `are
 500 points; x is a number or an ISO time), `table` (up to 8 columns and 100 rows), `status` (up to
 50 items: `ok`, `warn`, `bad`, `unknown`, `off`), `progress`, `kv` (up to 30 pairs), `markdown`
 (the same safe subset as messages, up to 4000 characters), `actions` (up to 5 buttons) and `agent`
-(one AI agent as a card, see the [API](api/protocol.md#panels-and-buttons)). Without a
-`span`, stats and progress bars take half the width and the other blocks the full width; the grid
-has two columns when the card is at least 720 px wide and one below that.
+(one AI agent as a card, see the [API](api/protocol.md#panels-and-buttons)). Stats and
+progress bars share a row as far as they fit, two blocks with `"span": 1` sit side by side in a wide
+card, and everything else takes the full width. On a narrow card each row of a table with more than
+two columns becomes a small block of its own.
+
+What people see first is up to you, or worked out for you: a `headline` (`{ "text", "tone" }`) is the
+one line at the top, `details: true` on a block puts it behind **Show details**, and `refreshSeconds`
+lets Harmony say "out of date" when the bot stops writing. A bot without an interactions URL that is
+not connected is shown as offline and its buttons are switched off.
 
 Pressing a button calls the bot's interactions URL with a signed `type: "action"` payload (see the
 protocol). Answer within 3 seconds with a message, `deferred`, or `update_panel`:
