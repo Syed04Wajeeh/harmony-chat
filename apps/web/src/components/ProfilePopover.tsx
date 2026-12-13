@@ -212,6 +212,8 @@ export function ProfilePopover({ userId, children }: { userId: string; children:
       <Popover.Portal>
         <Popover.Content
           className="popover profile"
+          side="right"
+          align="start"
           sideOffset={8}
           collisionPadding={12}
           onCloseAutoFocus={keepNewFocus}

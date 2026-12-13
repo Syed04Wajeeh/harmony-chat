@@ -49,7 +49,7 @@ function readFlag(key: string, fallback: boolean): boolean {
 export const useUi = create<UiState>()((set, get) => ({
   toasts: [],
   drawer: null,
-  membersOpen: readFlag('harmony.members', true),
+  membersOpen: readFlag('harmony.members', false),
   jump: null,
   highlightId: null,
   channelPanel: null,

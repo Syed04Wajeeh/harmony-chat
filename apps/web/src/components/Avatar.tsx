@@ -26,19 +26,22 @@ export function StatusDot({ status, className = '' }: { status: DotStatus; class
 
 interface AvatarProps {
   user: Pick<User, 'id' | 'displayName' | 'avatarUrl'>;
-  size?: number;
+  /** Pixels, or the size the density setting gives avatars beside messages. */
+  size?: number | 'message';
   status?: DotStatus;
 }
 
+const MESSAGE_SIZE = 'var(--message-avatar)';
+
 export function Avatar({ user, size = 40, status }: AvatarProps) {
+  const box =
+    size === 'message'
+      ? { width: MESSAGE_SIZE, height: MESSAGE_SIZE, fontSize: `calc(${MESSAGE_SIZE} * 0.4)` }
+      : { width: size, height: size, fontSize: size * 0.4 };
   return (
-    <span
-      className="avatar"
-      data-harmony="avatar"
-      style={{ width: size, height: size, fontSize: size * 0.4 }}
-    >
+    <span className="avatar" data-harmony="avatar" style={box}>
       {user.avatarUrl ? (
-        <img src={user.avatarUrl} alt="" width={size} height={size} referrerPolicy="no-referrer" />
+        <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />
       ) : (
         <span className={`avatar-fallback tone-${String(toneFor(user.id))}`}>
           {initialsOf(user.displayName)}

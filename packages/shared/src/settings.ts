@@ -70,7 +70,7 @@ export const DEFAULT_BEHAVIOR: Behavior = {
   timeFormat: '12h',
   showAvatars: true,
   messageGrouping: true,
-  memberListDefault: 'open',
+  memberListDefault: 'closed',
   sendOnEnter: true,
   linkPreviews: true,
   autoIdleMinutes: 10,

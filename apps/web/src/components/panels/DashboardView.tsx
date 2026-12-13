@@ -9,7 +9,7 @@ import { AgentBoard } from '../agents/AgentBoard.js';
 import { ConnectAgentDialog } from '../agents/ConnectAgentDialog.js';
 import { ChannelHeader } from '../ChannelHeader.js';
 import { MessageContext, type MessageHandlers } from '../chat-context.js';
-import { PlusIcon } from '../Icons.js';
+import { DashboardIcon, PlusIcon } from '../Icons.js';
 import { InteractionItem } from '../InteractionItem.js';
 import { Skeleton } from '../Skeleton.js';
 import { PanelCard } from './PanelCard.js';
@@ -79,6 +79,7 @@ export function DashboardView({ channelId }: { channelId: string }) {
             <Skeleton kind="blocks" label="Loading panels…" />
           ) : panels.length === 0 ? (
             <div className="empty-state">
+              <DashboardIcon width={32} height={32} />
               <h2>Nothing here yet</h2>
               <p>
                 Bots can show charts, numbers and buttons here. Claude Code can show what it is

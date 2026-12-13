@@ -284,7 +284,7 @@
   font-weight: var(--weight-bold);
 }
 
-.field input,
+.field input:not([type='radio']),
 .copy-row input {
   width: 100%;
   min-height: 44px;
@@ -296,7 +296,7 @@
   transition: box-shadow var(--duration-fast) var(--ease);
 }
 
-.field input:focus,
+.field input:not([type='radio']):focus,
 .copy-row input:focus,
 .emoji-search:focus {
   outline: 2px solid var(--color-accent);
@@ -396,6 +396,8 @@
   z-index: calc(var(--z-overlay) + 5);
   min-width: 200px;
   max-width: calc(100vw - 16px);
+  max-height: calc(var(--app-height, 100dvh) - 24px);
+  overflow-y: auto;
   padding: 6px;
   border-radius: var(--radius-card);
   background: var(--color-bg-overlay);

@@ -241,7 +241,7 @@ export const MessageItem = memo(function MessageItem({
                 className="avatar-button"
                 aria-label={`${identity.name}'s profile`}
               >
-                <Avatar user={identity.avatarUser} size={40} />
+                <Avatar user={identity.avatarUser} size="message" />
               </button>
             </ProfilePopover>
           )}

@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router';
 import { DmItems } from '../components/ChannelSidebar.js';
-import { MenuIcon } from '../components/Icons.js';
+import { ChatIcon, MenuIcon } from '../components/Icons.js';
 import { MemberDirectory } from '../components/MemberDirectory.js';
 import { useIsDesktop } from '../hooks/useMediaQuery.js';
 import { useApp } from '../store/store.js';
@@ -61,6 +61,7 @@ export function HomeView() {
         <MemberDirectory />
       ) : desktop ? (
         <div className="empty-state">
+          <ChatIcon width={32} height={32} />
           <h2>Pick a conversation</h2>
           <p>
             Choose someone from the list, or find a person under All members to start a new one.

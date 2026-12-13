@@ -328,15 +328,15 @@
 .skeleton-messages .skeleton-item,
 .skeleton-rows .skeleton-item {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: var(--message-avatar) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3);
   min-height: 48px;
 }
 
 .skeleton-item i {
-  width: 40px;
-  height: 40px;
+  width: var(--message-avatar);
+  height: var(--message-avatar);
   border-radius: var(--radius-avatar, 50%);
 }
 

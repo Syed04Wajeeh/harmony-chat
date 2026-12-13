@@ -43,6 +43,7 @@ test('create a server and a private channel, invite someone, accept the invite',
   await expect(guestPage.getByRole('link', { name: 'general' })).toBeVisible();
 
   // The owner's member list for the private channel lists only the owner.
+  await page.getByRole('button', { name: 'Member list' }).click();
   await expect(
     page.getByRole('complementary', { name: 'Members' }).getByRole('button'),
   ).toHaveCount(1);

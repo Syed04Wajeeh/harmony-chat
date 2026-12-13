@@ -44,7 +44,7 @@ export function UserPanel() {
           className="user-panel-button"
           aria-label={`Status: ${current?.label ?? ''}. Change status`}
         >
-          <Avatar user={me} size={36} status={shown} />
+          <Avatar user={me} size={40} status={shown} />
           <span className="user-panel-text">
             <span className="user-panel-name">{me.displayName}</span>
             <span className="user-panel-status">

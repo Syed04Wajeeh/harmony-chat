@@ -6,7 +6,7 @@ Self-hosted team chat: servers, channels, DMs, roles, polls, bots and webhooks, 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg)
 
-![Harmony on desktop: a server with channels, a reply thread, reactions, a file attachment and a member list](docs/screenshots/desktop-channel.png)
+![Harmony on desktop: a server with channels, messages, a file attachment and who is online](docs/screenshots/desktop-channel.png)
 
 <table>
   <tr>

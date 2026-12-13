@@ -115,7 +115,7 @@ export interface WebModule<TData = unknown> {
   composerButton?: ComponentType<ComposerButtonProps>;
   channelHeaderActions?: ComponentType<ChannelSlotProps>;
   channelPanel?: ChannelPanel;
-  /** Extra content in this module's card on Server settings, Modules. */
+  /** Extra content in this module's card on Server settings, Features. */
   guildSettingsPanel?: ComponentType<{ guildId: string }>;
   /** Wraps that card; renders nothing while the instance does not offer the module. */
   guildSettingsGate?: ComponentType<{ children: ReactNode }>;
