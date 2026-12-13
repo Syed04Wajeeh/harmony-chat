@@ -9,6 +9,8 @@ interface Props {
   source: ActionSource;
   channelId: string;
   icon?: ReactNode;
+  /** The bot cannot answer now. */
+  disabled?: boolean;
 }
 
 const STYLE_CLASS = {
@@ -18,7 +20,7 @@ const STYLE_CLASS = {
 } as const;
 
 /** A button a bot put on a panel or a message. */
-export function ActionButton({ button, source, channelId, icon }: Props) {
+export function ActionButton({ button, source, channelId, icon, disabled = false }: Props) {
   const { press, pending, missing } = useAction(button, source, channelId);
   const [confirming, setConfirming] = useState(false);
 
@@ -32,7 +34,7 @@ export function ActionButton({ button, source, channelId, icon }: Props) {
       <button
         type="button"
         className={`${STYLE_CLASS[button.style ?? 'secondary']} action-button`}
-        disabled={pending || missing}
+        disabled={pending || missing || disabled}
         aria-busy={pending || undefined}
         title={missing ? `Requires the ${button.requiredPermission} permission` : undefined}
         onClick={onClick}
@@ -60,15 +62,23 @@ export function ActionRow({
   buttons,
   source,
   channelId,
+  disabled,
 }: {
   buttons: readonly Button[];
   source: ActionSource;
   channelId: string;
+  disabled?: boolean;
 }) {
   return (
     <div className="action-row">
       {buttons.map((button) => (
-        <ActionButton key={button.id} button={button} source={source} channelId={channelId} />
+        <ActionButton
+          key={button.id}
+          button={button}
+          source={source}
+          channelId={channelId}
+          {...(disabled !== undefined && { disabled })}
+        />
       ))}
     </div>
   );

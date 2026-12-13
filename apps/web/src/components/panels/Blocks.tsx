@@ -1,5 +1,6 @@
 import type { Block, Panel } from '@harmony/shared';
 import { useNameOf } from '../../hooks/useNameOf.js';
+import { COMPACT_TABLE_ROWS, compactItems } from '../../lib/panels.js';
 import { useApp } from '../../store/store.js';
 import { Markdown } from '../Markdown.js';
 import { AgentCard } from '../agents/AgentCard.js';
@@ -23,7 +24,16 @@ function Heading({ children }: { children: string | undefined }) {
 const cell = (value: string | number | null): string =>
   value === null ? '–' : typeof value === 'number' ? value.toLocaleString() : value;
 
-function BlockBody({ block, panel }: { block: Block; panel: Panel }) {
+interface BlockProps {
+  block: Block;
+  panel: Panel;
+  /** Every row of long tables and lists, not only the first few. */
+  full?: boolean;
+  /** The bot cannot answer its buttons now. */
+  disabled?: boolean;
+}
+
+function BlockBody({ block, panel, full = false, disabled = false }: BlockProps) {
   const nameOf = useNameOf();
   const meId = useApp((state) => state.me?.id ?? '');
   switch (block.type) {
@@ -39,32 +49,38 @@ function BlockBody({ block, panel }: { block: Block; panel: Panel }) {
         </div>
       );
     case 'chart':
-      return (
-        <>
-          <Heading>{block.title}</Heading>
-          <Chart block={block} />
-        </>
-      );
-    case 'table':
+      return <Chart block={block} />;
+    case 'table': {
+      const rows = full ? block.rows : block.rows.slice(0, COMPACT_TABLE_ROWS);
+      // On a narrow card a wide table becomes one block per row; `display` would drop the roles.
       return (
         <>
           <Heading>{block.title}</Heading>
           <div className="panel-table-scroll">
-            <table className="panel-table">
-              <thead>
-                <tr>
+            <table
+              className="panel-table"
+              role="table"
+              data-stacks={block.columns.length > 2 || undefined}
+            >
+              <thead role="rowgroup">
+                <tr role="row">
                   {block.columns.map((column) => (
-                    <th key={column.key} scope="col" data-align={column.align}>
+                    <th key={column.key} scope="col" role="columnheader" data-align={column.align}>
                       {column.label}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {block.rows.map((row, index) => (
-                  <tr key={index}>
+              <tbody role="rowgroup">
+                {rows.map((row, index) => (
+                  <tr key={index} role="row">
                     {block.columns.map((column) => (
-                      <td key={column.key} data-align={column.align}>
+                      <td
+                        key={column.key}
+                        role="cell"
+                        data-align={column.align}
+                        data-label={column.label}
+                      >
                         {cell(row[column.key] ?? null)}
                       </td>
                     ))}
@@ -76,12 +92,13 @@ function BlockBody({ block, panel }: { block: Block; panel: Panel }) {
           </div>
         </>
       );
+    }
     case 'status':
       return (
         <>
           <Heading>{block.title}</Heading>
           <ul className="status-list">
-            {block.items.map((item, index) => (
+            {(full ? block.items : compactItems(block.items)).map((item, index) => (
               <li key={index} data-state={item.state}>
                 <span className="status-dot" aria-hidden="true" />
                 <span className="status-label">{item.label}</span>
@@ -141,6 +158,7 @@ function BlockBody({ block, panel }: { block: Block; panel: Panel }) {
           buttons={block.buttons}
           source={{ panelId: panel.id }}
           channelId={panel.channelId}
+          disabled={disabled}
         />
       );
     case 'agent':
@@ -148,13 +166,13 @@ function BlockBody({ block, panel }: { block: Block; panel: Panel }) {
   }
 }
 
-/** One block of a panel view, in a grid cell sized by its `span`. */
-export function PanelBlock({ block, panel }: { block: Block; panel: Panel }) {
-  // Stat tiles pack two to a row by default; everything else wants the full width.
-  const span = block.span ?? (block.type === 'stat' || block.type === 'progress' ? 1 : 'full');
+/** One block of a panel view, in a cell as wide as its `span` or its kind asks for. */
+export function PanelBlock({ block, panel, full, disabled }: BlockProps) {
+  const span =
+    block.span ?? (block.type === 'stat' || block.type === 'progress' ? 'small' : 'full');
   return (
     <section className="panel-block" data-type={block.type} data-span={String(span)}>
-      <BlockBody block={block} panel={panel} />
+      <BlockBody block={block} panel={panel} full={full} disabled={disabled} />
     </section>
   );
 }

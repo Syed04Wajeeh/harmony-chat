@@ -55,6 +55,7 @@ const extrasView = {
     },
     {
       type: 'kv',
+      details: true,
       title: 'Release',
       pairs: [
         { key: 'Branch', value: 'main' },
@@ -206,8 +207,7 @@ test.describe.serial('bot panels', () => {
     await page.locator('.dashboard-scroll').evaluate((el) => el.scrollTo(0, 0));
     await page.screenshot(shot('dashboard-desktop.png'));
 
-    // On a phone the dashboard is one column and never scrolls sideways; wide tables scroll
-    // inside their own card.
+    // On a phone the dashboard is one column and never scrolls sideways.
     const phone = await browser.newContext({
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
@@ -225,9 +225,17 @@ test.describe.serial('bot panels', () => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(0);
-    const table = mobile.locator('.panel-table-scroll').first();
-    const scrolls = await table.evaluate((el) => el.scrollWidth > el.clientWidth);
-    expect(scrolls).toBe(true);
+    // A wide table becomes one block per row: nothing is cut off and nothing scrolls sideways.
+    const deploys = mobile.getByRole('article', { name: 'Deploys' });
+    const table = deploys.locator('.panel-table-scroll');
+    expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expect(table.getByRole('cell', { name: 'rolled back' })).toBeVisible();
+    // The rest of the panel waits until it is asked for.
+    await expect(deploys.getByText('a41f9c2')).toHaveCount(0);
+    await deploys.getByRole('button', { name: 'Show details' }).tap();
+    await expect(deploys.getByText('a41f9c2')).toBeVisible();
+    // Only the list of panels scrolls; the channel's name stays where it is.
+    await expect(mobile.getByRole('heading', { level: 1, name: 'host' })).toBeInViewport();
     await mobile.screenshot(shot('dashboard-mobile.png'));
     await mobile.locator('.dashboard-scroll').evaluate((el) => el.scrollTo(0, el.scrollHeight));
     await mobile.screenshot(shot('dashboard-mobile-bottom.png'));
@@ -250,7 +258,7 @@ test.describe.serial('bot panels', () => {
     await expect(button).toBeDisabled();
     await expect(button).toHaveAttribute('title', /manage_messages/);
     // Members cannot pin or remove panels either.
-    await expect(page.getByRole('button', { name: 'Remove panel' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Options for/ })).toHaveCount(0);
     const panels = await aliceApi.request<{ panels: Panel[] }>(
       'GET',
       `/api/channels/${channelId}/panels`,
@@ -289,16 +297,53 @@ test.describe.serial('bot panels', () => {
     await page.context().addCookies([{ name: 'dev_login', value: login, url: baseURL }]);
     await page.goto(`/channels/${guildId}/${generalId}`);
     const strip = page.getByRole('region', { name: 'Pinned panels' });
-    await expect(strip.getByRole('article', { name: 'Service status' })).toBeVisible();
-    await expect(page.getByText('A normal message under the pinned panel')).toBeVisible();
-    await page.screenshot(shot('pinned-strip-desktop.png'));
-    await strip.getByRole('button', { name: 'Pinned panel' }).click();
+    // Folded, it is one line that says what matters.
+    const toggle = strip.getByRole('button', { name: /Service status/ });
+    await expect(toggle).toContainText('Backups: last run 26 hours ago');
     await expect(strip.getByRole('article')).toHaveCount(0);
-    await strip.getByRole('button', { name: 'Service status' }).click();
+    await expect(page.getByText('A normal message under the pinned panel')).toBeVisible();
+    await page.screenshot(shot('pinned-strip-folded.png'));
+    await toggle.click();
     await expect(strip.getByRole('article', { name: 'Service status' })).toBeVisible();
+    await page.screenshot(shot('pinned-strip-desktop.png'));
 
     // Someone with manage_channels can unpin it, which removes the strip.
-    await strip.getByRole('button', { name: 'Unpin from the channel' }).click();
+    await strip.getByRole('button', { name: 'Options for Service status' }).click();
+    await page.getByRole('menuitem', { name: 'Unpin from the channel' }).click();
     await expect(strip).toHaveCount(0);
+  });
+
+  test('a panel says when its bot is offline or has stopped writing', async ({ page }) => {
+    // No address, so its buttons need the bot to be connected; it never connects here.
+    const made = await api.createBot({
+      name: `Sleeper ${run}`,
+      scopes: ['messages.write', 'commands', 'panels.write'],
+    });
+    await api.addBotToGuild(guildId, made.bot.id);
+    const board = await api.createChannel(guildId, 'sleepy', { kind: 'dashboard' });
+    token = made.token;
+    await put(
+      'plug',
+      {
+        title: 'Plug',
+        refreshSeconds: 5,
+        blocks: [
+          { type: 'stat', label: 'Power', value: 12, unit: 'W' },
+          { type: 'actions', buttons: [{ id: 'off', label: 'Switch off' }] },
+        ],
+      },
+      false,
+      board.id,
+    );
+    await page.clock.install();
+    await page.context().addCookies([{ name: 'dev_login', value: login, url: baseURL }]);
+    await page.goto(`/channels/${guildId}/${board.id}`);
+    const card = page.getByRole('article', { name: 'Plug' });
+    await expect(card.getByRole('note')).toContainText('is offline');
+    await expect(card.getByRole('button', { name: 'Switch off' })).toBeDisabled();
+    await page.screenshot(shot('panel-offline.png'));
+    await page.clock.fastForward('05:00');
+    await expect(card.getByRole('note')).toContainText(/Out of date: nothing new for \d+ min/);
+    await page.screenshot(shot('panel-stale.png'));
   });
 });

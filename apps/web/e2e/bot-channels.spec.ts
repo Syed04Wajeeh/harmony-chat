@@ -131,6 +131,10 @@ test.describe.serial('bot channels, feed mode and scheduled refreshes', () => {
   }) => {
     await page.context().addCookies([{ name: 'dev_login', value: login, url: baseURL }]);
     await page.goto(`/channels/${guildId}/${channelId}`);
+    await page
+      .getByRole('region', { name: 'Pinned panels' })
+      .getByRole('button', { name: /Demo host/ })
+      .click();
     const card = page.getByRole('article', { name: 'Demo host' });
     await expect(card).toBeVisible();
     const chart = card.getByRole('img', { name: /^Load\./ });
