@@ -61,6 +61,7 @@ export function MessageList({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLOListElement>(null);
   const stuck = useRef(true);
+  const visibleHeight = useRef(0);
   const snapshot = useRef<Snapshot | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [missed, setMissed] = useState(0);
@@ -89,6 +90,9 @@ export function MessageList({
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
     const bottom = distance < BOTTOM_THRESHOLD_PX;
+    // A late scroll event after the keyboard made the list shorter: nobody scrolled up, and the
+    // observer below is about to put the newest message back in view.
+    if (!bottom && stuck.current && el.clientHeight !== visibleHeight.current) return;
     stuck.current = bottom;
     setAtBottom(bottom);
     if (bottom) setMissed(0);
@@ -126,6 +130,7 @@ export function MessageList({
     const list = content.current;
     if (!el || !list) return;
     const observer = new ResizeObserver(() => {
+      visibleHeight.current = el.clientHeight;
       if (stuck.current) el.scrollTop = el.scrollHeight;
       if (snapshot.current) snapshot.current.height = el.scrollHeight;
     });
