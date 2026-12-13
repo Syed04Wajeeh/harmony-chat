@@ -484,12 +484,27 @@ export function Composer({
             event.target.value = '';
           }}
         />
+        {canAttach && (active || composerActions.length === 0) && (
+          <button
+            type="button"
+            className="icon-button composer-button"
+            aria-label="Attach files"
+            onClick={() => fileInput.current?.click()}
+          >
+            <PlusIcon />
+          </button>
+        )}
         {composerActions.length > 0 && !active && (
           <Menu>
             <MenuTrigger className="icon-button composer-button" aria-label="Add to message">
               <PlusIcon />
             </MenuTrigger>
             <MenuContent align="start" side="top">
+              {canAttach && (
+                <MenuItem icon={<PaperclipIcon />} onSelect={() => fileInput.current?.click()}>
+                  Upload files
+                </MenuItem>
+              )}
               {composerActions.map((action) => (
                 <MenuItem
                   key={action.key}
@@ -507,16 +522,6 @@ export function Composer({
               ))}
             </MenuContent>
           </Menu>
-        )}
-        {canAttach && (
-          <button
-            type="button"
-            className="icon-button composer-button"
-            aria-label="Attach files"
-            onClick={() => fileInput.current?.click()}
-          >
-            <PaperclipIcon />
-          </button>
         )}
         {active ? (
           <CommandFields

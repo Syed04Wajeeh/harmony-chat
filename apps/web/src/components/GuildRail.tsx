@@ -91,7 +91,7 @@ export function GuildRail({ activeGuildId }: { activeGuildId: string | null }) {
                 unread={summary.unread}
                 mentions={summary.mentions}
               >
-                <GuildIcon guild={guild} />
+                <GuildIcon guild={guild} size={48} />
               </RailItem>
             );
           })}

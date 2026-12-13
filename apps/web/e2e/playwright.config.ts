@@ -44,6 +44,7 @@ export default defineConfig({
             'motion.spec.ts',
             'gifs.spec.ts',
             'voice.spec.ts',
+            'layout.spec.ts',
           ],
           use: { viewport: { width: 1280, height: 800 } },
         },
@@ -59,6 +60,7 @@ export default defineConfig({
             'motion.mobile.spec.ts',
             'gifs.mobile.spec.ts',
             'voice.mobile.spec.ts',
+            'layout.mobile.spec.ts',
           ],
           use: {
             viewport: { width: 390, height: 844 },

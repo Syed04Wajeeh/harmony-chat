@@ -27,7 +27,7 @@ function Preview() {
       <li className="message">
         <div className="message-row">
           <div className="message-gutter">
-            <Avatar user={PREVIEW_LINUS} size={40} />
+            <Avatar user={PREVIEW_LINUS} size="message" />
           </div>
           <div className="message-body">
             <div className="message-header">
@@ -43,7 +43,7 @@ function Preview() {
       <li className="message" data-mentioned>
         <div className="message-row">
           <div className="message-gutter">
-            <Avatar user={PREVIEW_ADA} size={40} />
+            <Avatar user={PREVIEW_ADA} size="message" />
           </div>
           <div className="message-body">
             <div className="message-header">
@@ -69,13 +69,13 @@ export function AppearancePage() {
   const set = (patch: Partial<Appearance>) => update({ appearance: patch });
 
   return (
-    <SettingsPage title="Appearance" back="/settings/user">
+    <SettingsPage title="Text and layout" back="/settings/user">
       <p className="settings-lead">
         Saved to your account, so every device you sign in on looks the same. Colors live under
         Themes.
       </p>
       <SettingsCard
-        title="Density"
+        title="Spacing"
         description="How much room messages and lists take. Touch screens keep larger tap targets."
       >
         <Segmented
@@ -100,7 +100,7 @@ export function AppearancePage() {
           onChange={(panels) => set({ panels })}
         />
       </SettingsCard>
-      <SettingsCard title="Text" description="Scales everything that is sized in text units.">
+      <SettingsCard title="Text" description="Makes all text in Harmony larger or smaller.">
         <RangeField
           label="Text size"
           value={appearance.fontScale}

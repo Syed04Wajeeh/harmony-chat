@@ -27,6 +27,7 @@ import { ChannelHeader } from './ChannelHeader.js';
 import { MessageContext, type MessageHandlers } from './chat-context.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
 import { Composer } from './Composer.js';
+import { ChatIcon, HashIcon } from './Icons.js';
 import { DashboardView } from './panels/DashboardView.js';
 import { PinnedPanels } from './panels/PinnedPanels.js';
 import { textReplacedBy } from '../modules/registry.js';
@@ -284,13 +285,14 @@ function TextChannelView({ channelId }: { channelId: string }) {
             onDiscard={(item) => discardOutbox(channelId, item.nonce)}
             empty={
               <div className="empty-state">
+                {isDm ? <ChatIcon width={32} height={32} /> : <HashIcon width={32} height={32} />}
                 <h2>
                   {isDm ? `This is the start of your chat with ${label}` : `Welcome to ${label}`}
                 </h2>
                 <p>
                   {isDm
                     ? 'Say hello.'
-                    : (channel.topic ?? 'This is the start of the channel. Say hello.')}
+                    : (channel.topic ?? 'Nothing has been said here yet. Be the first.')}
                 </p>
               </div>
             }
@@ -307,7 +309,7 @@ function TextChannelView({ channelId }: { channelId: string }) {
             key={channelId}
             channelId={channelId}
             guildId={channel.guildId}
-            placeholder={isDm ? `Message ${label}` : `Message ${label}`}
+            placeholder={`Message ${label}`}
             replyTo={replyTo}
             replyToName={replyTo ? (nameOf(replyTo.author.id) ?? replyTo.author.displayName) : null}
             onCancelReply={() => setReplyTo(null)}

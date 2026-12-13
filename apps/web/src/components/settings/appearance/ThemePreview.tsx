@@ -81,7 +81,7 @@ export function ChatPreview({ theme }: { theme: { base: ThemeBase; tokens: Theme
         <li className="message" data-harmony="message">
           <div className="message-row">
             <div className="message-gutter">
-              <Avatar user={LINUS} size={40} />
+              <Avatar user={LINUS} size="message" />
             </div>
             <div className="message-body">
               <div className="message-header">
@@ -98,7 +98,7 @@ export function ChatPreview({ theme }: { theme: { base: ThemeBase; tokens: Theme
         <li className="message" data-mentioned data-harmony="message">
           <div className="message-row">
             <div className="message-gutter">
-              <Avatar user={ADA} size={40} />
+              <Avatar user={ADA} size="message" />
             </div>
             <div className="message-body">
               <div className="message-header">

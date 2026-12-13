@@ -36,6 +36,7 @@ const DESKTOP = {
   colorScheme: 'dark' as const,
 };
 
+const windows = process.platform === 'win32';
 let seeded: Seeded;
 const background: BrowserContext[] = [];
 let linusPage: Page;
@@ -217,7 +218,7 @@ test('mobile home, light theme and invite', async ({ browser }) => {
     { ...PHONE, colorScheme: 'light' },
     '/settings/user/appearance',
   );
-  await lightSettings.page.getByRole('heading', { level: 1, name: 'Appearance' }).waitFor();
+  await lightSettings.page.getByRole('heading', { level: 1, name: 'Text and layout' }).waitFor();
   await lightSettings.page.waitForTimeout(400);
   await lightSettings.page.screenshot({ path: shot('mobile-light-settings') });
   await lightSettings.context.close();
@@ -243,6 +244,12 @@ test('desktop', async ({ browser }) => {
     .pressSequentially('Does anyone have the address for', { delay: 20 });
   await page.getByText('Linus is typing…').waitFor();
   await page.screenshot({ path: shot('desktop-channel') });
+
+  // The member list is closed until its button opens it.
+  await page.getByRole('button', { name: 'Member list' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shot('desktop-members') });
+  await page.getByRole('button', { name: 'Member list' }).click();
 
   // Reply + reactions + hover toolbar.
   const reply = page.locator(`#m-${seeded.replyMessageId}`);
@@ -302,13 +309,13 @@ test('desktop', async ({ browser }) => {
     { ...DESKTOP, colorScheme: 'light' },
     '/settings/user/appearance',
   );
-  await lightSettings.page.getByRole('heading', { level: 1, name: 'Appearance' }).waitFor();
+  await lightSettings.page.getByRole('heading', { level: 1, name: 'Text and layout' }).waitFor();
   await lightSettings.page.waitForTimeout(400);
   await lightSettings.page.screenshot({ path: shot('desktop-light-settings') });
   await lightSettings.context.close();
 
   const settings = await visit(browser, 'ada@example.com', DESKTOP, '/settings/user/appearance');
-  await settings.page.getByRole('heading', { level: 1, name: 'Appearance' }).waitFor();
+  await settings.page.getByRole('heading', { level: 1, name: 'Text and layout' }).waitFor();
   await settings.page.waitForTimeout(400);
   await settings.page.screenshot({ path: shot('desktop-appearance') });
   await settings.context.close();
@@ -353,7 +360,8 @@ function startWorker(): ChildProcess {
       LOG_LEVEL: 'warn',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
-    detached: true,
+    detached: !windows,
+    shell: windows,
   });
   worker.stderr?.on('data', (chunk: Buffer) => console.log(`worker: ${chunk.toString().trim()}`));
   return worker;
@@ -363,7 +371,8 @@ function startWorker(): ChildProcess {
 function stopWorker(worker: ChildProcess | undefined) {
   if (worker?.pid) {
     try {
-      process.kill(-worker.pid, 'SIGTERM');
+      if (windows) spawnSync('taskkill', ['/pid', String(worker.pid), '/T', '/F']);
+      else process.kill(-worker.pid, 'SIGTERM');
     } catch {
       // already gone
     }
@@ -619,6 +628,7 @@ test.describe('roles', () => {
 
     const members = await visit(browser, 'ada@example.com', DESKTOP, general());
     await settle(members.page);
+    await members.page.getByRole('button', { name: 'Member list' }).click();
     await members.page.getByRole('complementary', { name: 'Members' }).waitFor();
     await members.page.getByText('Moderator').first().waitFor();
     await members.page.waitForTimeout(500);
@@ -965,7 +975,10 @@ test.describe('agent hub', () => {
   test.afterAll(() => agent?.kill());
 
   test('a run waiting on an approval, and the approval message', async ({ browser }) => {
-    const build = spawnSync('pnpm', ['--filter', '@harmony/mcp', 'build'], { encoding: 'utf8' });
+    const build = spawnSync('pnpm', ['--filter', '@harmony/mcp', 'build'], {
+      encoding: 'utf8',
+      shell: windows,
+    });
     if (build.status !== 0) throw new Error(`mcp build failed: ${build.stdout}${build.stderr}`);
     const { ada } = seeded.api;
     const guild = await ada.createGuild('Release Desk');

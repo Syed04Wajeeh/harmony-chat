@@ -82,7 +82,7 @@ export function VoiceRoomView({ channelId }: { channelId: string }) {
           </ul>
         ) : (
           <div className="empty-state">
-            <SpeakerIcon width={40} height={40} />
+            <SpeakerIcon width={32} height={32} />
             <h2>{here === 'connecting' ? 'Joining…' : 'Nobody is here yet'}</h2>
             <p>The others see in the channel list when you are here, and can join you.</p>
           </div>
