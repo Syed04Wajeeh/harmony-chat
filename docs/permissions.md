@@ -54,7 +54,8 @@ others only make sense server-wide, and an overwrite naming them is rejected wit
 | `manage_messages`  | yes     | Delete other people's messages and pin or unpin.                                                                     |
 | `connect_voice`    | yes     | Join a voice channel (`view_channel` is needed too). @everyone has it, also on existing servers.                     |
 | `speak_voice`      | yes     | Be heard there. Without it people can join and listen. @everyone has it, also on existing servers.                   |
-| `moderate_voice`   | yes     | Mute people for everyone, move them to another voice channel, and take them out; they must rank below.               |
+| `share_video`      | yes     | Turn on a camera or share a screen; needs `speak_voice` too. @everyone has it, also on existing servers.             |
+| `moderate_voice`   | yes     | Mute people for everyone, end their video, move them, and take them out of voice; they must rank below.              |
 | `create_channels`  | no      | Create channels. Separate from `manage_channels` so members can create channels without editing others'.             |
 | `manage_channels`  | yes     | Edit and archive any channel, and remove others from a private channel.                                              |
 | `manage_roles`     | yes     | Create, edit, reorder and delete roles below your own, assign them, and set channel overwrites.                      |
@@ -217,6 +218,7 @@ always can, and `pins.pin` lets a server open pinning to everyone (as it was) or
 | `use_commands`                        | slash command invocation                                                                                                                                        |
 | `manage_messages`                     | `DELETE /api/messages/:id` for other people's messages; pins                                                                                                    |
 | `connect_voice`, `speak_voice`        | `VoiceService.rights`: before a pass is signed, and again for everyone in a call after any permission change and on the sweep ([voice.md](voice.md))            |
+| `share_video`                         | The same, together with the admin's switches for cameras and screen sharing; LiveKit refuses what the pass does not name                                        |
 | `moderate_voice`                      | `PATCH` and `DELETE /api/voice/channels/:id/members/:userId`; moving needs it in both channels, and the moved person must be allowed to join the target         |
 | `create_channels`                     | `POST /api/guilds/:id/channels`                                                                                                                                 |
 | `manage_channels`                     | `PATCH /api/channels/:id` and removing others from a private channel (the creator can always do both for their own channel; any channel member can add someone) |

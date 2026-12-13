@@ -19,6 +19,14 @@ export const ENDED: Record<VoiceEndReason, string> = {
   voice_off: 'Voice was turned off for everyone.',
 };
 
+export const VIDEO_OFF = {
+  camera: 'An admin turned cameras off for everyone.',
+  screen: 'An admin turned screen sharing off for everyone.',
+} as const;
+
+export const NO_SCREEN_SOUND =
+  'You are sharing without sound. For sound, share a browser tab and switch the sound on in the window where you pick it.';
+
 /** A pass was refused for a reason that trying again will not change by itself. */
 export const isFinal = (error: unknown): boolean =>
   error instanceof ApiError &&
@@ -66,4 +74,29 @@ export function micMessage(problem: MicProblem): string {
     case 'failed':
       return 'Your microphone did not start. Try again, or pick another in the voice settings.';
   }
+}
+
+export function cameraMessage(problem: MicProblem): string {
+  switch (problem) {
+    case 'blocked':
+      return isDesktopApp()
+        ? "Your camera is blocked. Allow it for Harmony in your computer's privacy settings, then try again."
+        : "Your camera is blocked. Allow it in the browser's site settings (the icon next to the web address), then try again.";
+    case 'missing':
+      return 'No camera found. Plug one in, then try again.';
+    case 'busy':
+      return 'Another app is using your camera. Close it, then try again.';
+    case 'insecure':
+      return 'The camera only works when Harmony is opened with an https address.';
+    case 'unsupported':
+      return UNSUPPORTED;
+    case 'failed':
+      return 'Your camera did not start. Try again, or pick another in the voice settings.';
+  }
+}
+
+export function screenMessage(error: unknown): string {
+  return (error as { name?: unknown } | null)?.name === 'NotAllowedError'
+    ? "Your screen could not be shared. Allow your browser to record the screen in your computer's privacy settings, then try again."
+    : 'Your screen could not be shared. Try again, or pick another window.';
 }

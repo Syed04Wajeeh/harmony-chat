@@ -57,10 +57,17 @@ export const CORE_PERMISSIONS: readonly CorePermission[] = [
     description: 'Talk in voice channels',
   },
   {
+    key: 'share_video',
+    category: 'voice',
+    channel: true,
+    description: 'Turn on the camera and share the screen in voice channels',
+  },
+  {
     key: 'moderate_voice',
     category: 'voice',
     channel: true,
-    description: 'Mute people in voice channels, move them and disconnect them',
+    description:
+      'Mute people in voice channels, turn off their video, move them and disconnect them',
   },
   {
     key: 'create_channels',
@@ -132,6 +139,7 @@ export const DEFAULT_EVERYONE_PERMISSIONS: readonly string[] = [
   'use_commands',
   'connect_voice',
   'speak_voice',
+  'share_video',
   'create_channels',
   'create_invites',
   'change_nickname',

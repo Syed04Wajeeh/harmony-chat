@@ -1,12 +1,13 @@
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { ChannelSummary, VoiceInfo } from '@harmony/shared';
+import type { ChannelSummary, VideoQuality, VoiceInfo } from '@harmony/shared';
 import {
   expect,
   type Browser,
   type BrowserContext,
   type BrowserContextOptions,
+  type Locator,
   type Page,
 } from '@playwright/test';
 import { ADMIN_LOGIN, DevApi } from './dev-api.js';
@@ -112,6 +113,7 @@ export async function openAs(
   open.push(context);
   await context.addCookies([{ name: 'dev_login', value: login, url: baseURL }]);
   const page = await context.newPage();
+  await watchConnections(page);
   await page.goto(url);
   return page;
 }
@@ -151,4 +153,94 @@ export async function setVoice(enabled: boolean): Promise<void> {
   await expect
     .poll(async () => (await admin.request<VoiceInfo>('GET', '/api/voice')).enabled)
     .toBe(enabled && voiceInstalled);
+}
+
+/**
+ * A moving test card as the camera and as the shared window; the browser's own questions and its
+ * picker answer themselves.
+ */
+export const FAKE_CAMERA = {
+  args: [
+    ...FAKE_MICROPHONE.args.filter((arg) => arg !== '--use-fake-device-for-media-stream'),
+    '--use-fake-device-for-media-stream=display-media-type=window,fps=30',
+  ],
+};
+
+declare global {
+  interface Window {
+    connections?: RTCPeerConnection[];
+  }
+}
+
+/** Keeps every connection the page opens, so a test can ask what really goes over the wire. */
+export async function watchConnections(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const connections: RTCPeerConnection[] = (window.connections = []);
+    window.RTCPeerConnection = class extends RTCPeerConnection {
+      constructor(config?: RTCConfiguration) {
+        super(config);
+        connections.push(this);
+      }
+    };
+  });
+}
+
+/** Video bytes this page received, and sent, up to now. */
+export const videoBytes = (page: Page): Promise<{ received: number; sent: number }> =>
+  page.evaluate(async () => {
+    const total = { received: 0, sent: 0 };
+    for (const connection of window.connections ?? []) {
+      if (connection.connectionState === 'closed') continue;
+      for (const report of (await connection.getStats()).values() as Iterable<
+        Record<string, unknown>
+      >) {
+        if (report['kind'] !== 'video') continue;
+        if (report['type'] === 'inbound-rtp') total.received += Number(report['bytesReceived']);
+        if (report['type'] === 'outbound-rtp') total.sent += Number(report['bytesSent']);
+      }
+    }
+    return total;
+  });
+
+/** How many video bytes go each way during the next moments. */
+export async function videoFlow(page: Page, ms = 2000) {
+  const before = await videoBytes(page);
+  await page.waitForTimeout(ms);
+  const after = await videoBytes(page);
+  return { received: after.received - before.received, sent: after.sent - before.sent };
+}
+
+/** Pictures really drawn in an element within a moment: 0 for a black or frozen one. */
+export const framesDrawn = (video: Locator, ms = 1000): Promise<number> =>
+  video.evaluate(async (element: HTMLVideoElement, duration) => {
+    const before = element.getVideoPlaybackQuality().totalVideoFrames;
+    await new Promise((resolve) => setTimeout(resolve, duration));
+    return element.getVideoPlaybackQuality().totalVideoFrames - before;
+  }, ms);
+
+export const setVideo = (settings: {
+  camera?: boolean;
+  screen?: boolean;
+  maxQuality?: VideoQuality;
+}): Promise<unknown> => admin.request('PATCH', '/api/admin/voice', settings);
+
+/** Joins the channel as everyone does, by clicking it. */
+export async function joinVoice(page: Page, channel = 'lounge'): Promise<void> {
+  await page.getByRole('link', { name: channel, exact: true }).click();
+  await expect(callBar(page)).toContainText('In a call');
+}
+
+export const room = (page: Page) => page.getByRole('region', { name: /^Voice channel / });
+
+export async function shareScreen(page: Page): Promise<void> {
+  await room(page).getByRole('button', { name: 'Share your screen' }).click();
+  await page.getByRole('button', { name: 'Choose what to share' }).click();
+  await expect(room(page).getByRole('button', { name: 'Stop sharing your screen' })).toBeVisible();
+}
+
+export async function turnCameraOn(page: Page): Promise<void> {
+  await room(page).getByRole('button', { name: 'Turn camera on' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Turn on your camera' });
+  await dialog.getByRole('button', { name: 'Turn on' }).click();
+  await expect(room(page).getByRole('button', { name: 'Turn camera off' })).toBeVisible();
 }

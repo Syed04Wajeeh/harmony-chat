@@ -7,7 +7,7 @@ import { voiceChannels } from '../store/selectors.js';
 import { useApp } from '../store/store.js';
 import { membersIn, useVoice } from '../store/voice.js';
 import { call } from './current.js';
-import { HeadphonesOffIcon, MicOffIcon } from './icons.js';
+import { CameraIcon, HeadphonesOffIcon, MicOffIcon } from './icons.js';
 import { Person, stateText } from './Person.js';
 
 function Occupant({ member, channelId }: { member: VoiceMember; channelId: string }) {
@@ -28,6 +28,8 @@ function Occupant({ member, channelId }: { member: VoiceMember; channelId: strin
           <Avatar user={user} size={24} />
         </span>
         <span className="channel-name">{user.displayName}</span>
+        {member.screen && <span className="voice-live">Live</span>}
+        {member.camera && <CameraIcon width={16} height={16} />}
         {member.deafened ? (
           <HeadphonesOffIcon width={16} height={16} />
         ) : (

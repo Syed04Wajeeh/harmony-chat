@@ -12,13 +12,15 @@ import type {
   VoicePass,
   VoiceRoom,
   VoiceSelfBody,
+  VoiceSettings,
+  VoiceStatus,
 } from '@harmony/shared';
 import type { Database } from '../db/schema.js';
 import { AppError } from '../errors.js';
 import { canModerate, memberRank, rankOf } from '../permissions/access.js';
 import type { PermissionService } from '../permissions/service.js';
 import type { EventBus } from '../realtime/events.js';
-import type { MediaParticipant, VoiceMedia } from './media.js';
+import type { MediaParticipant, PublishRights, VoiceMedia } from './media.js';
 import { PENDING_SEAT_MS, VoiceSeats, type Seat, type SeatEntry } from './seats.js';
 import { loadVoiceSettings, saveVoiceSettings } from './settings.js';
 
@@ -39,10 +41,12 @@ export interface VoiceOptions {
   allowedLogins: readonly string[];
 }
 
-interface Rights {
-  canSpeak: boolean;
+interface Rights extends PublishRights {
   mutedByModerator: boolean;
 }
+
+const sameRights = (a: PublishRights, b: PublishRights): boolean =>
+  a.canSpeak === b.canSpeak && a.canCamera === b.canCamera && a.canScreen === b.canScreen;
 
 /**
  * Voice channels. The media server is the truth about who is connected; Redis holds the seats
@@ -98,7 +102,7 @@ export class VoiceService {
 
   async info(userId: string): Promise<VoiceInfo> {
     const settings = this.media && (await loadVoiceSettings(this.db));
-    if (!settings?.enabled) return { enabled: false, maxPerChannel: 0, rooms: [], rev: 0 };
+    if (!settings?.enabled) return { ...statusOf(null), rooms: [], rev: 0 };
     const { rev, seats } = await this.seats.read();
     const rooms = roomsOf(seats, rev);
     const visible = new Set(
@@ -114,8 +118,7 @@ export class VoiceService {
           ).map((row) => row.channel_id),
     );
     return {
-      enabled: true,
-      maxPerChannel: settings.maxPerChannel,
+      ...statusOf(settings),
       rooms: rooms.filter((room) => visible.has(room.channelId)),
       rev,
     };
@@ -124,7 +127,7 @@ export class VoiceService {
   /** Checks the rights and the limits, then hands out a pass for one channel. */
   async join(actor: Actor, channelId: string, body: JoinVoiceBody): Promise<VoicePass> {
     const { media, settings } = await this.on();
-    const rights = await this.rights(actor.id, channelId);
+    const rights = await this.rights(actor.id, channelId, settings);
     if (!rights) {
       throw new AppError(403, 'missing_permission', 'You cannot join this voice channel');
     }
@@ -135,7 +138,11 @@ export class VoiceService {
       pendingUntil: Date.now() + PENDING_SEAT_MS,
       muted: body.muted ?? false,
       deafened: body.deafened ?? false,
-      ...rights,
+      canSpeak: rights.canSpeak,
+      mutedByModerator: rights.mutedByModerator,
+      camera: false,
+      screen: false,
+      watching: [],
       joinedAt: new Date().toISOString(),
     };
     const claimed = await this.seats.claim(actor.id, seat, settings);
@@ -161,22 +168,21 @@ export class VoiceService {
       await this.publish([previous.seat.channelId]);
       if (previous.seat.session !== body.session) await this.tell(previous, 'taken_over');
     }
-    return {
-      channelId,
-      token: await media.pass({
-        channelId,
-        userId: actor.id,
-        session: body.session,
-        canSpeak: rights.canSpeak,
-      }),
-      canSpeak: rights.canSpeak,
-    };
+    const { canSpeak, canCamera, canScreen } = rights;
+    const may = { canSpeak, canCamera, canScreen };
+    const request = { channelId, userId: actor.id, session: body.session, ...may };
+    return { channelId, token: await media.pass(request), ...may };
   }
 
-  async setSelf(userId: string, { session, muted, deafened }: VoiceSelfBody): Promise<void> {
+  async setSelf(
+    userId: string,
+    { session, muted, deafened, watching }: VoiceSelfBody,
+  ): Promise<void> {
     await this.on();
     const channelId = await this.edit(userId, (seat) =>
-      seat.session === session ? { ...seat, muted, deafened } : seat,
+      seat.session === session
+        ? { ...seat, muted, deafened, watching: watching ?? seat.watching }
+        : seat,
     );
     if (channelId) await this.publish([channelId]);
   }
@@ -187,14 +193,17 @@ export class VoiceService {
     if (entry?.seat.session === session) await this.evict(entry, null);
   }
 
-  /** Mutes someone or moves them to another channel; needs `moderate_voice` and a higher rank. */
+  /**
+   * Mutes someone, turns their video off or moves them to another channel; needs `moderate_voice`
+   * and a higher rank.
+   */
   async moderate(
     actor: Actor,
     channelId: string,
     userId: string,
     body: ModerateVoiceBody,
   ): Promise<void> {
-    const { settings } = await this.on();
+    const { media, settings } = await this.on();
     const { guildId, entry } = await this.target(actor, channelId, userId);
     if (body.channelId !== undefined && body.channelId !== channelId) {
       const to = body.channelId;
@@ -202,7 +211,7 @@ export class VoiceService {
         throw new AppError(400, 'invalid_request', 'That channel is not on this server');
       }
       await this.perms.require(actor, guildId, 'moderate_voice', to);
-      if (!(await this.rights(userId, to))) {
+      if (!(await this.rights(userId, to, settings))) {
         throw new AppError(403, 'missing_permission', 'They cannot join that channel');
       }
       const { seats } = await this.seats.read();
@@ -222,6 +231,17 @@ export class VoiceService {
       }, MOVE_GRACE_MS);
       move.unref();
       this.moves.add(move);
+    }
+    if (body.stopVideo) {
+      // Told first, so their app stops the capture and says why instead of seeing it fail.
+      await this.events.toUser(userId, {
+        type: 'voice.video_stopped',
+        session: entry.seat.session,
+      });
+      // Taking the right away cuts the pictures off; the comparison then gives it back.
+      const { canSpeak } = entry.seat;
+      await media.setRights(channelId, userId, { canSpeak, canCamera: false, canScreen: false });
+      await this.reconcile();
     }
     if (body.muted !== undefined) {
       await this.db
@@ -251,7 +271,7 @@ export class VoiceService {
     return { installed: true, reachable, connected: seats.filter(isIn).length, settings };
   }
 
-  /** Switching off ends every call before this returns, if the media server answers. */
+  /** What was switched off has ended before this returns, if the media server answers. */
   async configure(actor: Actor, patch: UpdateVoiceSettingsBody): Promise<VoiceAdminInfo> {
     if (!this.media) {
       throw new AppError(404, 'voice_off', 'Voice is not installed on this server');
@@ -266,8 +286,7 @@ export class VoiceService {
       people.map(({ id }) =>
         this.events.toUser(id, {
           type: 'voice.status',
-          enabled: settings.enabled,
-          maxPerChannel: settings.maxPerChannel,
+          ...statusOf(settings),
         }),
       ),
     );
@@ -350,8 +369,8 @@ export class VoiceService {
   private async compare(media: VoiceMedia): Promise<void> {
     // Seats first: one that changes after this fails its `swap` and is looked at again next time.
     const { seats } = await this.seats.read();
-    const { enabled } = await loadVoiceSettings(this.db);
-    if (!enabled) {
+    const settings = await loadVoiceSettings(this.db);
+    if (!settings.enabled) {
       for (const channelId of await media.rooms()) await media.closeRoom(channelId);
       for (const entry of seats) await this.tell(entry, 'voice_off');
       await this.drop(seats);
@@ -375,7 +394,7 @@ export class VoiceService {
     for (const entry of seats) {
       const { userId, seat } = entry;
       const here = (people.get(userId) ?? []).find((p) => p.channelId === seat.channelId);
-      const rights = await this.rights(userId, seat.channelId);
+      const rights = await this.rights(userId, seat.channelId, settings);
       if (!rights) {
         await this.evict(entry, await this.lostAccess(seat.channelId));
         continue;
@@ -385,12 +404,12 @@ export class VoiceService {
         await update(userId, entry, null);
         continue;
       }
-      if (here && here.canSpeak !== rights.canSpeak) {
-        await media.setCanSpeak(seat.channelId, userId, rights.canSpeak);
+      if (here && !sameRights(here, rights)) {
+        await media.setRights(seat.channelId, userId, rights);
       }
       await update(userId, entry, {
         ...seat,
-        ...rights,
+        ...seen(here, rights),
         pendingUntil: connected ? null : seat.pendingUntil,
       });
     }
@@ -401,12 +420,12 @@ export class VoiceService {
         const seat = seated.get(userId);
         if (seat?.channelId === person.channelId) continue;
         // Connected without a seat: Redis was restarted, or an old pass was used again.
-        const rights = seat ? null : await this.rights(userId, person.channelId);
+        const rights = seat ? null : await this.rights(userId, person.channelId, settings);
         if (!rights) {
           await media.remove(person.channelId, userId);
         } else if (person.active) {
-          if (person.canSpeak !== rights.canSpeak) {
-            await media.setCanSpeak(person.channelId, userId, rights.canSpeak);
+          if (!sameRights(person, rights)) {
+            await media.setRights(person.channelId, userId, rights);
           }
           await update(userId, null, {
             channelId: person.channelId,
@@ -414,7 +433,8 @@ export class VoiceService {
             pendingUntil: null,
             muted: false,
             deafened: false,
-            ...rights,
+            ...seen(person, rights),
+            watching: [],
             joinedAt: new Date().toISOString(),
           });
         }
@@ -424,7 +444,11 @@ export class VoiceService {
   }
 
   /** What someone may do in a voice channel right now; null when they may not be in it. */
-  private async rights(userId: string, channelId: string): Promise<Rights | null> {
+  private async rights(
+    userId: string,
+    channelId: string,
+    settings: VoiceSettings,
+  ): Promise<Rights | null> {
     const row = await this.db
       .selectFrom('channels as c')
       .innerJoin('channel_members as cm', 'cm.channel_id', 'c.id')
@@ -446,7 +470,15 @@ export class VoiceService {
     const may = (key: string) => this.perms.has(subject, row.guild_id ?? '', key, channelId);
     if (!(await may('view_channel')) || !(await may('connect_voice'))) return null;
     const mutedByModerator = row.voice_muted ?? false;
-    return { mutedByModerator, canSpeak: !mutedByModerator && (await may('speak_voice')) };
+    const speaks = await may('speak_voice');
+    // Where someone may only listen they are not seen either.
+    const shows = speaks && (await may('share_video'));
+    return {
+      mutedByModerator,
+      canSpeak: speaks && !mutedByModerator,
+      canCamera: shows && settings.camera,
+      canScreen: shows && settings.screen,
+    };
   }
 
   private async lostAccess(channelId: string): Promise<VoiceEndReason> {
@@ -537,16 +569,47 @@ export class VoiceService {
   }
 }
 
+/** What the media server reports about someone, minus what was just taken away from them. */
+const seen = (here: MediaParticipant | undefined, rights: Rights) => ({
+  canSpeak: rights.canSpeak,
+  mutedByModerator: rights.mutedByModerator,
+  camera: rights.canCamera && (here?.camera ?? false),
+  screen: rights.canScreen && (here?.screen ?? false),
+});
+
+const statusOf = (settings: VoiceSettings | null): VoiceStatus => ({
+  enabled: settings?.enabled ?? false,
+  maxPerChannel: settings?.maxPerChannel ?? 0,
+  camera: settings?.camera ?? false,
+  screen: settings?.screen ?? false,
+  maxQuality: settings?.maxQuality ?? '720',
+});
+
 const isIn = (entry: SeatEntry): boolean => entry.seat.pendingUntil === null;
 
 /** Channels with people whose audio is connected, longest there first. */
 export function roomsOf(seats: readonly SeatEntry[], rev: number): VoiceRoom[] {
+  const inside = seats.filter(isIn);
+  const sharing = new Set(
+    inside
+      .filter(({ seat }) => seat.screen)
+      .map(({ userId, seat }) => `${seat.channelId} ${userId}`),
+  );
   const rooms = new Map<string, VoiceMember[]>();
-  for (const { userId, seat } of seats) {
-    if (seat.pendingUntil !== null) continue;
-    const { channelId, muted, deafened, canSpeak, mutedByModerator, joinedAt } = seat;
+  for (const { userId, seat } of inside) {
+    const { channelId } = seat;
     const members = rooms.get(channelId) ?? [];
-    members.push({ userId, muted, deafened, canSpeak, mutedByModerator, joinedAt });
+    members.push({
+      userId,
+      muted: seat.muted,
+      deafened: seat.deafened,
+      canSpeak: seat.canSpeak,
+      mutedByModerator: seat.mutedByModerator,
+      camera: seat.camera,
+      screen: seat.screen,
+      joinedAt: seat.joinedAt,
+      watching: seat.watching.filter((id) => id !== userId && sharing.has(`${channelId} ${id}`)),
+    });
     rooms.set(channelId, members);
   }
   return [...rooms].map(([channelId, members]) => ({

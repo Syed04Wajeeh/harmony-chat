@@ -3,8 +3,20 @@ import { once } from 'node:events';
 import { AccessToken, TokenVerifier } from 'livekit-server-sdk';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { Role, VoiceAdminInfo, VoiceInfo, VoiceMember, VoicePass } from '@harmony/shared';
-import { LiveKitMedia, type MediaParticipant, type VoiceMedia } from '../../src/voice/media.js';
+import type {
+  Role,
+  VoiceAdminInfo,
+  VoiceInfo,
+  VoiceMember,
+  VoicePass,
+  VoiceStatus,
+} from '@harmony/shared';
+import {
+  LiveKitMedia,
+  type MediaParticipant,
+  type PublishRights,
+  type VoiceMedia,
+} from '../../src/voice/media.js';
 import { addBotToGuild, botApi, createBot } from './support/bots.js';
 import {
   TestSocket,
@@ -20,6 +32,16 @@ import {
 
 const SECRET = 'voice-test-secret-voice-test-secret-0123456789';
 const uid = () => randomUUID().slice(0, 8);
+
+const OFF: VoiceInfo = {
+  enabled: false,
+  maxPerChannel: 0,
+  camera: false,
+  screen: false,
+  maxQuality: '720',
+  rooms: [],
+  rev: 0,
+};
 
 /** A media server in memory. `arrive` is what a browser does with its pass. */
 class FakeMedia implements VoiceMedia {
@@ -46,10 +68,14 @@ class FakeMedia implements VoiceMedia {
   remove(channelId: string, userId: string) {
     return this.call(() => void this.open.get(channelId)?.delete(userId));
   }
-  setCanSpeak(channelId: string, userId: string, canSpeak: boolean) {
+  setRights(channelId: string, userId: string, { canSpeak, canCamera, canScreen }: PublishRights) {
     return this.call(() => {
       const person = this.open.get(channelId)?.get(userId);
-      if (person) person.canSpeak = canSpeak;
+      if (!person) return;
+      const { camera, screen } = person;
+      Object.assign(person, { canSpeak, canCamera, canScreen });
+      person.camera = camera && canCamera;
+      person.screen = screen && canScreen;
     });
   }
   pass(request: object) {
@@ -62,8 +88,17 @@ class FakeMedia implements VoiceMedia {
   }
 
   arrive(pass: VoicePass) {
-    const person = JSON.parse(pass.token) as Omit<MediaParticipant, 'active'>;
-    this.open.get(person.channelId)?.set(person.userId, { ...person, active: true });
+    const person = JSON.parse(pass.token) as Omit<MediaParticipant, 'active' | 'camera' | 'screen'>;
+    this.open
+      .get(person.channelId)
+      ?.set(person.userId, { ...person, active: true, camera: false, screen: false });
+  }
+  /** What a browser does when someone turns their camera on or shares their screen. */
+  send(channelId: string, userId: string, sent: { camera?: boolean; screen?: boolean }) {
+    const person = this.open.get(channelId)?.get(userId);
+    if (!person) throw new Error('Not connected');
+    if (sent.camera !== undefined) person.camera = sent.camera && person.canCamera;
+    if (sent.screen !== undefined) person.screen = sent.screen && person.canScreen;
   }
   has(channelId: string, userId: string) {
     return this.open.get(channelId)?.has(userId) ?? false;
@@ -502,6 +537,136 @@ describe('voice channels', () => {
     await third.app.close();
   });
 
+  describe('camera and screen', () => {
+    const admins = async () => {
+      const admin = `admin-${uid()}@example.com`;
+      await ensureUser(infra.db, admin, { admin: true });
+      return async (body: object) => {
+        const res = await api(two, admin)('/api/admin/voice', { method: 'PATCH', body });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return res.body as VoiceAdminInfo;
+      };
+    };
+    const rightsOf = (w: World, who: 'ann' | 'ben') => {
+      const person = media.open.get(w.lounge)?.get(w.ids[who]);
+      return [person?.canSpeak, person?.canCamera, person?.canScreen];
+    };
+    const memberOf = async (w: World, who: 'ann' | 'ben') =>
+      (await w.members(w.lounge, two)).find((m) => m.userId === w.ids[who]);
+
+    it('shows who has them on, and who is watching, until the sharing ends', async () => {
+      const w = await world();
+      const pass = await w.join('ann', w.lounge);
+      expect(pass).toMatchObject({ canCamera: true, canScreen: true });
+      await w.join('ben', w.lounge);
+      media.send(w.lounge, w.ids.ann, { camera: true, screen: true });
+      await webhook();
+      await until(async () => (await memberOf(w, 'ann'))?.screen === true, 'the badge');
+      expect(await memberOf(w, 'ann')).toMatchObject({ camera: true, watching: [] });
+
+      const self = { session: 'session-ben', muted: false, deafened: false };
+      const watch = (watching?: string[]) =>
+        w.as('ben')('/api/voice/me', { method: 'PATCH', body: { ...self, watching } });
+      // Only real screens count: not your own, and not someone who shares nothing.
+      await watch([w.ids.ann, w.ids.ben, w.ids.owner]);
+      expect((await memberOf(w, 'ben'))?.watching).toEqual([w.ids.ann]);
+      await watch();
+      expect((await memberOf(w, 'ben'))?.watching, 'muting does not end it').toEqual([w.ids.ann]);
+
+      media.send(w.lounge, w.ids.ann, { screen: false });
+      await webhook();
+      await until(async () => (await memberOf(w, 'ann'))?.screen === false, 'the end');
+      expect((await memberOf(w, 'ben'))?.watching).toEqual([]);
+    });
+
+    it('have a switch each, which ends running ones at once and leaves the call alone', async () => {
+      const w = await world();
+      const set = await admins();
+      await w.join('ann', w.lounge);
+      media.send(w.lounge, w.ids.ann, { camera: true, screen: true });
+      await webhook();
+      await until(async () => (await memberOf(w, 'ann'))?.screen === true, 'the share');
+      const device = await w.socket('ann');
+
+      expect((await set({ screen: false })).settings).toMatchObject({
+        camera: true,
+        screen: false,
+      });
+      expect(rightsOf(w, 'ann')).toEqual([true, true, false]);
+      expect(await memberOf(w, 'ann')).toMatchObject({ camera: true, screen: false });
+      const [status] = await device.waitFor('voice.status');
+      expect(status).toMatchObject({ enabled: true, camera: true, screen: false });
+      expect((await w.ask('ben', w.lounge)).body).toMatchObject({
+        canSpeak: true,
+        canCamera: true,
+        canScreen: false,
+      });
+
+      await set({ screen: true, camera: false });
+      expect(rightsOf(w, 'ann')).toEqual([true, false, true]);
+      expect(await memberOf(w, 'ann')).toMatchObject({ camera: false });
+      expect((await w.info()) as VoiceStatus).toMatchObject({ camera: false, screen: true });
+      await set({ camera: true, maxQuality: '1440' });
+      expect((await w.info()).maxQuality).toBe('1440');
+      expect(device.of('voice.ended')).toEqual([]);
+    });
+
+    it('corrects a pass that was issued before the switch was turned', async () => {
+      const w = await world();
+      const set = await admins();
+      const old = (await w.ask('ann', w.lounge)).body as VoicePass;
+      await set({ screen: false });
+      media.arrive(old);
+      await webhook();
+      await until(() => rightsOf(w, 'ann')[2] === false, 'the right to be taken away');
+    });
+
+    it('need the permission to share, and the one to speak', async () => {
+      const w = await world();
+      await w.join('ann', w.lounge);
+      media.send(w.lounge, w.ids.ann, { screen: true });
+      await w.setEveryone((keys) => keys.filter((key) => key !== 'share_video'));
+      await until(() => rightsOf(w, 'ann')[2] === false, 'the share to be cut');
+      expect(rightsOf(w, 'ann')).toEqual([true, false, false]);
+      await w.setEveryone((keys) => [
+        ...keys.filter((key) => key !== 'speak_voice'),
+        'share_video',
+      ]);
+      await until(() => rightsOf(w, 'ann')[0] === false, 'a listener');
+      expect(rightsOf(w, 'ann')).toEqual([false, false, false]);
+    });
+
+    it('can be turned off by a moderator, who does not take the right away', async () => {
+      const w = await world();
+      await w.join('ann', w.lounge);
+      media.send(w.lounge, w.ids.ann, { camera: true, screen: true });
+      await webhook();
+      const device = await w.socket('ann');
+      const stop = (who: 'owner' | 'ben') =>
+        w.as(who)(`/api/voice/channels/${w.lounge}/members/${w.ids.ann}`, {
+          method: 'PATCH',
+          body: { stopVideo: true },
+        });
+      expect((await stop('ben')).status).toBe(403);
+      expect((await stop('owner')).status).toBe(204);
+      expect((await device.waitFor('voice.video_stopped'))[0]).toMatchObject({
+        session: 'session-ann',
+      });
+      expect(await memberOf(w, 'ann')).toMatchObject({ camera: false, screen: false });
+      expect(rightsOf(w, 'ann')).toEqual([true, true, true]);
+    });
+
+    it('stay allowed for someone a moderator muted', async () => {
+      const w = await world();
+      await w.join('ann', w.lounge);
+      await w.as('owner')(`/api/voice/channels/${w.lounge}/members/${w.ids.ann}`, {
+        method: 'PATCH',
+        body: { muted: true },
+      });
+      expect(rightsOf(w, 'ann')).toEqual([false, true, true]);
+    });
+  });
+
   it('rejects webhooks that are not signed', async () => {
     const res = await fetch(`${one.url}/api/voice/webhook`, {
       method: 'POST',
@@ -543,7 +708,7 @@ describe('voice channels', () => {
     expect(media.open.size).toBe(0);
     expect(await device.waitFor('voice.status')).toMatchObject([{ enabled: false }]);
     expect((await device.waitFor('voice.ended'))[0]).toMatchObject({ reason: 'voice_off' });
-    expect(await w.info()).toEqual({ enabled: false, maxPerChannel: 0, rooms: [], rev: 0 });
+    expect(await w.info()).toEqual(OFF);
     expect((await w.ask('ann', w.lounge)).body).toMatchObject({ code: 'voice_off' });
 
     await asAdmin('/api/admin/voice', { method: 'PATCH', body: { enabled: true } });
@@ -560,12 +725,7 @@ describe('voice channels', () => {
       const w = await world();
       const admin = `admin-${uid()}@example.com`;
       await ensureUser(infra.db, admin, { admin: true });
-      expect(await w.info('ann', off)).toEqual({
-        enabled: false,
-        maxPerChannel: 0,
-        rooms: [],
-        rev: 0,
-      });
+      expect(await w.info('ann', off)).toEqual(OFF);
       const session = 'session-ann';
       const member = `/api/voice/channels/${w.lounge}/members/${w.ids.ben}`;
       const calls: [string, string, unknown?][] = [
@@ -638,7 +798,7 @@ describe('voice with a real LiveKit', () => {
   const validate = async (token: string) =>
     (await fetch(`${url}/rtc/validate?access_token=${token}`)).status;
 
-  it('issues short passes for one room and the microphone only, which LiveKit accepts', async () => {
+  it('issues short passes for one room that allow what may be sent, which LiveKit accepts', async () => {
     const res = await api(target, login)(`/api/voice/channels/${channelId}/join`, {
       method: 'POST',
       body: { session: 'session-real' },
@@ -649,7 +809,7 @@ describe('voice with a real LiveKit', () => {
     expect(claims.video).toMatchObject({
       roomJoin: true,
       room: `voice-${channelId}`,
-      canPublishSources: ['microphone'],
+      canPublishSources: ['microphone', 'camera', 'screen_share', 'screen_share_audio'],
       canPublishData: false,
     });
     expect(claims.video?.roomAdmin).toBeUndefined();
@@ -671,7 +831,7 @@ describe('voice with a real LiveKit', () => {
     expect(await media.rooms()).toContain(channelId);
     expect(await media.participants(channelId)).toEqual([]);
     await media.remove(channelId, '1');
-    await media.setCanSpeak(channelId, '1', false);
+    await media.setRights(channelId, '1', { canSpeak: false, canCamera: false, canScreen: false });
     await media.closeRoom(channelId);
     await media.closeRoom(channelId);
     await media.remove(channelId, '1');

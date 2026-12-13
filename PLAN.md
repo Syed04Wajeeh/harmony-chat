@@ -130,6 +130,8 @@ Done and accepted (`step-6-themes`).
 
 ## Step 7: Profiles
 
+Done (`step-7-profiles`). The first set: 16 decorations, 10 nameplates, 8 borders, 8 effects and 9 kinds of lettering, all original. Still yours: say which to change, drop or add.
+
 Today banner and accent colors are text boxes that expect a code such as `#5865f2`.
 
 New, all picked from visual galleries with a live preview:
@@ -144,7 +146,7 @@ All artwork is original. Discord's own items are copyrighted and are not copied.
 
 Limits: names stay readable on every theme, animation stops with Reduce motion and when off screen, and anyone can turn off other people's effects. Sending a message must stay within 6 database statements.
 
-Technical: one new migration (the next free number is 0026).
+Technical: one new migration (it became 0027).
 
 **You check:** dress up your profile, then look at it from a second account in chat, the member list and the profile card.
 
@@ -199,6 +201,8 @@ Before building the interface, a one-day trial proves that two devices can talk 
 
 ## Step 10: Camera and screen sharing
 
+Done (`step-10-video`). Tested between browsers on one PC. Still to prove on the real server: a shared screen over Tailscale, a real phone, and the desktop app.
+
 Work: camera tiles, screen or window sharing with sound where the browser allows it, a focused view, full screen, pop-out, quality choices, and a viewer list. Video is only sent to people who are watching, and an admin sets the highest quality.
 
 Limits: phone browsers generally cannot share their screen, though they can watch. Sound capture varies by browser and system.
@@ -210,6 +214,8 @@ Load is measured on your host and written down, so the limits come from real num
 **You check:** share a screen to two viewers while chatting, and watch the host's load.
 
 ## Step 11: Final pass
+
+Partly done (`step-11-final`): automatic accessibility checks on the screens in dark and light, on desktop and phone, with a keyboard check of a channel; backup and restore scripts with an upgrade guide (`docs/upgrading.md`). Left out for lack of time: repeating the message-sending speed test, refreshing the pictures in `docs/screenshots`, and checking the desktop app.
 
 Every screen on desktop, phone and the desktop app. Keyboard and screen reader checks, a repeat of the message-sending speed test, refreshed screenshots and docs, a changelog entry, and upgrade notes including the database backup.
 

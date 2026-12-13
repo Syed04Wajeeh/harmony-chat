@@ -1,4 +1,4 @@
-import type { ServerFrame, VoiceInfo, VoiceMember, VoiceRoom } from '@harmony/shared';
+import type { ServerFrame, VoiceInfo, VoiceMember, VoiceRoom, VoiceStatus } from '@harmony/shared';
 import { create } from 'zustand';
 import { api } from '../api/client.js';
 import { appStore } from './store.js';
@@ -18,12 +18,10 @@ export interface Call {
 
 type VoiceFrame = Extract<ServerFrame, { type: `voice.${string}` }>;
 
-interface VoiceState {
-  /** The whole interface hangs on this: false means nothing about voice is shown or loaded. */
-  enabled: boolean;
+/** `enabled`: the whole interface hangs on it; false means nothing of voice is shown or loaded. */
+interface VoiceState extends VoiceStatus {
   /** False until the server answered once, so a reload does not send people away from voice. */
   known: boolean;
-  maxPerChannel: number;
   rooms: Record<string, VoiceRoom>;
   /** Revision of the last full list; older room updates are stale. */
   rev: number;
@@ -53,10 +51,23 @@ export const IDLE_CALL = {
   speaking: NOBODY,
 } as const;
 
+const statusOf = ({ enabled, maxPerChannel, camera, screen, maxQuality }: VoiceStatus) => ({
+  enabled,
+  maxPerChannel,
+  camera,
+  screen,
+  maxQuality,
+});
+
 export const useVoice = create<VoiceState>()((set) => ({
-  enabled: false,
   known: false,
-  maxPerChannel: 0,
+  ...statusOf({
+    enabled: false,
+    maxPerChannel: 0,
+    camera: false,
+    screen: false,
+    maxQuality: '720',
+  }),
   rooms: {},
   rev: 0,
   ...IDLE_CALL,
@@ -68,8 +79,7 @@ export const useVoice = create<VoiceState>()((set) => ({
       const newer = Object.values(state.rooms).filter((room) => room.rev > info.rev);
       return {
         known: true,
-        enabled: true,
-        maxPerChannel: info.maxPerChannel,
+        ...statusOf(info),
         rev: info.rev,
         rooms: Object.fromEntries([...info.rooms, ...newer].map((room) => [room.channelId, room])),
       };
@@ -77,9 +87,7 @@ export const useVoice = create<VoiceState>()((set) => ({
   receive: (frame) =>
     set((state) => {
       if (frame.type === 'voice.status') {
-        return frame.enabled
-          ? { enabled: true, maxPerChannel: frame.maxPerChannel }
-          : { enabled: false, rooms: {}, rev: 0 };
+        return frame.enabled ? statusOf(frame) : { enabled: false, rooms: {}, rev: 0 };
       }
       if (frame.type !== 'voice.members') return state;
       const known = state.rooms[frame.channelId]?.rev ?? state.rev;
@@ -130,6 +138,7 @@ export function routeVoiceFrame(frame: ServerFrame): void {
     case 'voice.members':
     case 'voice.ended':
     case 'voice.move':
+    case 'voice.video_stopped':
       useVoice.getState().receive(frame);
       call?.(frame);
       return;
