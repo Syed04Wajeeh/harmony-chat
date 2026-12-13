@@ -23,10 +23,11 @@ const SECRET = 'nginx-test-secret-nginx-test-secret-0123456789';
 const ECHO_UPSTREAM = `
 server {
   listen 8080;
+  listen 7880;
   client_max_body_size 20m;
   location / {
     default_type text/plain;
-    return 200 "secret=$http_x_harmony_proxy_secret;upgrade=$http_upgrade;login=$http_tailscale_user_login;path=$uri;method=$request_method;auth=$http_authorization;name=$http_tailscale_user_name;funnel=$http_tailscale_funnel_request";
+    return 200 "secret=$http_x_harmony_proxy_secret;upgrade=$http_upgrade;login=$http_tailscale_user_login;path=$uri;method=$request_method;auth=$http_authorization;name=$http_tailscale_user_name;funnel=$http_tailscale_funnel_request;cookie=$http_cookie;args=$args";
   }
 }
 `;
@@ -44,7 +45,7 @@ describe('nginx reverse proxy template', () => {
     network = await new Network().start();
     upstream = await new GenericContainer('nginx:1.27-alpine')
       .withNetwork(network)
-      .withNetworkAliases('app1', 'app2')
+      .withNetworkAliases('app1', 'app2', 'livekit')
       .withCopyContentToContainer([
         { content: ECHO_UPSTREAM, target: '/etc/nginx/conf.d/default.conf' },
       ])
@@ -78,6 +79,17 @@ describe('nginx reverse proxy template', () => {
 
   const url = (p: string) => `http://${host}:${port}${p}`;
   const ingress = (p: string) => `http://${host}:${ingressPort}${p}`;
+
+  /** `fetch` would resolve the dots before sending. */
+  const rawStatus = (path: string) =>
+    new Promise<number>((resolve, reject) => {
+      const req = request({ host, port, path, headers: identity }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on('error', reject);
+      req.end();
+    });
 
   it('stamps the proxy secret on plain requests, overwriting a client-supplied one', async () => {
     const res = await fetch(url('/api/me'), {
@@ -137,6 +149,30 @@ describe('nginx reverse proxy template', () => {
     });
     expect(huge.status).toBe(413);
   }, 60_000);
+
+  it('passes voice signalling on without the proxy secret, identity or cookies', async () => {
+    const res = await fetch(url('/livekit/rtc/v1?access_token=pass'), {
+      headers: { ...identity, cookie: 'a=b', 'x-harmony-proxy-secret': 'forged' },
+    });
+    const body = await res.text();
+    expect(body).toContain('path=/rtc/v1;');
+    expect(body).toContain('args=access_token=pass');
+    expect(body).toContain('secret=;');
+    expect(body).toContain('login=;');
+    expect(body).toContain('cookie=;');
+    expect(body).not.toContain(SECRET);
+  });
+
+  it("keeps the media server's admin API out of reach", async () => {
+    for (const path of [
+      '/livekit/',
+      '/livekit/twirp/livekit.RoomService/ListRooms',
+      '/livekit/rtc/../twirp/livekit.RoomService/ListRooms',
+      '/livekit/rtc/%2e%2e/twirp/livekit.RoomService/ListRooms',
+    ]) {
+      expect(await rawStatus(path), path).toBe(404);
+    }
+  });
 
   it('does not extend the larger limit to look-alike paths', async () => {
     const res = await fetch(url('/api/uploads/extra'), {

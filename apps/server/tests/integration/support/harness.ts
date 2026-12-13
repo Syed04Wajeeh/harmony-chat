@@ -16,6 +16,7 @@ import type { Database } from '../../../src/db/schema.js';
 import { modules as defaultModules } from '../../../src/modules/index.js';
 import type { HarmonyModule } from '../../../src/modules/types.js';
 import { createRedis } from '../../../src/redis.js';
+import type { VoiceMedia } from '../../../src/voice/media.js';
 
 export const PROXY_SECRET = 'test-proxy-secret-test-proxy-secret-0123456789';
 export const PUBLIC_ORIGIN = 'https://chat.example.ts.net:18470';
@@ -35,6 +36,7 @@ export interface Infra {
     overrides?: Record<string, string>,
     appDb?: Kysely<Database>,
     modules?: readonly HarmonyModule[],
+    voiceMedia?: VoiceMedia,
   ): Promise<TestApp>;
   stop(): Promise<void>;
 }
@@ -47,7 +49,7 @@ export function createInfra(): Infra {
   return {
     db,
     redis,
-    async startApp(overrides = {}, appDb = db, modules = defaultModules) {
+    async startApp(overrides = {}, appDb = db, modules = defaultModules, voiceMedia) {
       const env = {
         NODE_ENV: 'test',
         LOG_LEVEL: 'silent',
@@ -63,7 +65,14 @@ export function createInfra(): Infra {
         ...overrides,
       };
       const config = loadConfig(env);
-      const app = await buildApp({ config, db: appDb, redis, env, modules });
+      const app = await buildApp({
+        config,
+        db: appDb,
+        redis,
+        env,
+        modules,
+        ...(voiceMedia && { voiceMedia }),
+      });
       apps.push(app);
       await app.listen({ port: 0, host: '127.0.0.1' });
       const { port } = app.server.address() as AddressInfo;
@@ -235,7 +244,7 @@ export interface ChannelOptions {
   private?: boolean;
   createdBy?: string;
   name?: string;
-  kind?: 'text' | 'dashboard';
+  kind?: 'text' | 'dashboard' | 'voice';
   /** Defaults to a new guild owned by `createdBy` (or the first member) containing `members`. */
   guildId?: string;
 }

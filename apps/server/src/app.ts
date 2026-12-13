@@ -71,6 +71,9 @@ import { modules as defaultModules } from './modules/index.js';
 import { activeModules } from './modules/registry.js';
 import { moduleRoutes } from './modules/routes.js';
 import type { HarmonyModule } from './modules/types.js';
+import { LiveKitMedia, type VoiceMedia } from './voice/media.js';
+import { voiceRoutes } from './voice/routes.js';
+import { VoiceService } from './voice/service.js';
 
 export interface AppDeps {
   config: Config;
@@ -81,6 +84,8 @@ export interface AppDeps {
   env?: NodeJS.ProcessEnv;
   /** The module list; defaults to `modules/index.ts`. Tests pass their own. */
   modules?: readonly HarmonyModule[];
+  /** The media server; defaults to the configured LiveKit, or none while voice is off. Tests fake it. */
+  voiceMedia?: VoiceMedia;
 }
 
 const API_PREFIXES = ['/api/', '/healthz', '/readyz'];
@@ -92,6 +97,7 @@ export async function buildApp({
   storage,
   env = process.env,
   modules = defaultModules,
+  voiceMedia,
 }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     genReqId: () => crypto.randomUUID(),
@@ -168,8 +174,21 @@ export async function buildApp({
     .listen(MODULES_INVALIDATE_TOPIC, (guildId) => moduleState.invalidate(guildId))
     .catch((err: unknown) => app.log.warn({ err }, 'module state invalidation subscribe failed'));
   const perms = new PermissionService(db, redis, moduleState.permissions);
+  const voice = new VoiceService(
+    db,
+    redis,
+    events,
+    perms,
+    config.VOICE ? (voiceMedia ?? liveKit(config)) : null,
+    { sweepMs: config.VOICE_SWEEP_MS, allowedLogins: config.ALLOWED_LOGINS },
+    app.log,
+  );
   hub
-    .listen(PERMISSIONS_INVALIDATE_TOPIC, (guildId) => perms.invalidate(guildId))
+    .listen(PERMISSIONS_INVALIDATE_TOPIC, (guildId) => {
+      perms.invalidate(guildId);
+      // Takes people out of calls they may no longer be in.
+      voice.accessChanged();
+    })
     .catch((err: unknown) => app.log.warn({ err }, 'permission invalidation subscribe failed'));
   // Joining and leaving change who is in the guild, which the permission cache also holds.
   domain.on('member.joined', ({ guildId }) => perms.changed(guildId));
@@ -182,7 +201,7 @@ export async function buildApp({
   hub
     .listen(EMOJI_INVALIDATE_TOPIC, (guildId) => emoji.invalidate(guildId))
     .catch((err: unknown) => app.log.warn({ err }, 'emoji invalidation subscribe failed'));
-  const channels = new ChannelService(db, events, domain, perms);
+  const channels = new ChannelService(db, events, domain, perms, voice.requireOn);
   const messages = new MessageService(
     db,
     events,
@@ -325,12 +344,14 @@ export async function buildApp({
     profiles.start();
     await host.start();
     scheduler.start();
+    voice.start();
   });
   app.addHook('onClose', async () => {
     presence.stop();
     profiles.stop();
     panels.stop();
     await scheduler.stop();
+    await voice.stop();
     await host.stop();
     await interactions.drain();
   });
@@ -372,6 +393,7 @@ export async function buildApp({
       await api.register(commandRoutes, { registry: commandRegistry, interactions });
       await api.register(scheduleRoutes, { schedules });
       await api.register(webhookRoutes, { webhooks });
+      await api.register(voiceRoutes, { voice, joinLimiter: limiter('voice-joins', 20, 60) });
       await api.register(moduleRoutes, { state: moduleState, guilds, events, perms });
       await api.register(realtimeRoutes, {
         hub,
@@ -404,6 +426,9 @@ export async function buildApp({
 
   return app;
 }
+
+const liveKit = ({ LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET }: Config) =>
+  new LiveKitMedia(LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET ?? '');
 
 export function authPolicy(config: Config): AuthPolicy {
   const devLogin = config.NODE_ENV === 'development' ? config.DEV_AUTH_LOGIN : undefined;

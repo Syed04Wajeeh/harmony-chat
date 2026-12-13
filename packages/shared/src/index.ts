@@ -16,6 +16,7 @@ export * from './protocol.js';
 export * from './schedule.js';
 export * from './settings.js';
 export * from './theme.js';
+export * from './voice.js';
 export * from './webhook-format.js';
 export * from './webhook-message.js';
 export * from './webhook-template.js';

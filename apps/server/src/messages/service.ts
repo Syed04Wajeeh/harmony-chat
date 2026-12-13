@@ -106,6 +106,9 @@ export class MessageService {
     if (channel.kind === 'dashboard') {
       throw new AppError(400, 'dashboard_channel', 'Dashboard channels show panels, not messages');
     }
+    if (channel.kind === 'voice') {
+      throw new AppError(400, 'voice_channel', 'Voice channels are for talking, not messages');
+    }
 
     const content = await this.emoji.sanitize(input.content, author.id, channel.guild_id);
     const attachmentIds = [...new Set(input.attachmentIds ?? [])];

@@ -185,6 +185,7 @@ export class GuildService {
       .execute();
 
     await this.db.deleteFrom('guilds').where('id', '=', guildId).execute();
+    await this.perms.changed(guildId);
 
     await Promise.all(
       memberIds.flatMap((userId) => [

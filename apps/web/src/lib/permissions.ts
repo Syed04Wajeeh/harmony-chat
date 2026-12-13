@@ -13,6 +13,7 @@ export interface PermissionGroup {
 const CATEGORY_TITLES: Record<PermissionCategory, string> = {
   general: 'General',
   text: 'Messages',
+  voice: 'Voice',
   members: 'Members',
   management: 'Server management',
 };

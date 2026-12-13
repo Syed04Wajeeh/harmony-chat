@@ -89,6 +89,14 @@ const ConfigSchema = z
     STATUS_SWEEP_MS: z.coerce.number().int().min(10).default(30_000),
 
     UPLOAD_DIR: z.string().min(1).default('/data/uploads'),
+
+    /** Voice channels; on when the list has `voice` (compose passes COMPOSE_PROFILES). See docs/voice.md. */
+    VOICE: csv.transform((profiles) => profiles.includes('voice')),
+    LIVEKIT_URL: z.url().default('http://livekit:7880'),
+    LIVEKIT_API_KEY: z.string().min(1).default('harmony'),
+    LIVEKIT_API_SECRET: z.string().min(32).optional(),
+    /** How often who is in which call is checked against the media server, as a safety net. */
+    VOICE_SWEEP_MS: z.coerce.number().int().min(50).default(15_000),
   })
   .transform((raw, ctx) => {
     const { NODE_ENV, DEV_AUTH_LOGIN, PROXY_SHARED_SECRET, PUBLIC_ORIGIN } = raw;
@@ -104,6 +112,9 @@ const ConfigSchema = z
     }
     if (NODE_ENV === 'production' && !PUBLIC_ORIGIN) {
       fail('PUBLIC_ORIGIN', 'required in production');
+    }
+    if (raw.VOICE && !raw.LIVEKIT_API_SECRET) {
+      fail('LIVEKIT_API_SECRET', 'required while voice is on (at least 32 characters)');
     }
     return { ...raw, PUBLIC_ORIGIN: PUBLIC_ORIGIN ?? 'http://localhost:5173' };
   });

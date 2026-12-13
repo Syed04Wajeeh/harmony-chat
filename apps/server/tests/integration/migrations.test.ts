@@ -123,6 +123,9 @@ describe('migrations', () => {
   it('can be undone: down() removes what up() added', async () => {
     const db = await freshDb();
     await migrateAll(db, modules);
+    const voice = await createMigrator(db).migrateDown();
+    expect(voice.error).toBeUndefined();
+    expect(await tables(db)).not.toContain('instance_settings');
     const hops = await createMigrator(db).migrateDown();
     expect(hops.error).toBeUndefined();
     const messageColumns = await sql<{ column_name: string }>`
