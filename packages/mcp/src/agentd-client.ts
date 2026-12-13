@@ -188,6 +188,8 @@ export function spawnDaemon(paths: DaemonPaths, env: Record<string, string | und
   try {
     const child = spawn(process.execPath, [entry], {
       detached: true,
+      // Without this Windows opens a console window for the daemon.
+      windowsHide: true,
       stdio: ['ignore', log, log],
       env,
     });

@@ -58,12 +58,23 @@ export const baseUrl = (env: Record<string, string | undefined>): string =>
 
 export interface DaemonPaths {
   dir: string;
+  /** A unix socket in `dir`, or a named pipe on Windows, where Node cannot listen on a file. */
   socket: string;
   pid: string;
   lock: string;
   /** Touched when starting the daemon failed, so hooks do not retry on every tool call. */
   failed: string;
   log: string;
+}
+
+/**
+ * Pipe names are shared by the whole machine, so the name also covers the directory: two users (or
+ * two test runs) with the same bot get different pipes, as they get different socket files.
+ */
+export function socketPath(root: string, key: string, platform = process.platform): string {
+  if (platform !== 'win32') return path.join(root, `${key}.sock`);
+  const scope = createHash('sha256').update(`${root}\n${key}`).digest('hex').slice(0, 24);
+  return `\\\\.\\pipe\\harmony-agentd-${scope}`;
 }
 
 /** One daemon per user and bot: its files are named after a hash of the URL and the token. */
@@ -78,7 +89,7 @@ export function daemonPaths(env: Record<string, string | undefined>, token: stri
     .slice(0, 12);
   return {
     dir: root,
-    socket: path.join(root, `${key}.sock`),
+    socket: socketPath(root, key),
     pid: path.join(root, `${key}.pid`),
     lock: path.join(root, `${key}.lock`),
     failed: path.join(root, `${key}.failed`),

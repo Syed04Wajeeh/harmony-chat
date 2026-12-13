@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { describeActivity, describeCommand, redact, redactText, shortPath } from '../src/redact.js';
 
@@ -92,6 +93,14 @@ describe('describeActivity', () => {
       describeActivity('Write', { file_path: '/etc/deep/other/y.conf', content: 'x' }, cwd),
     ).toBe('Write …/other/y.conf');
     expect(shortPath('/work/shop/a.ts', cwd)).toBe('a.ts');
+  });
+
+  it('shortens Windows paths the same way, whichever separator they use', () => {
+    const short = (file: string) => shortPath(file, 'E:\\work\\shop', path.win32);
+    expect(short('E:\\work\\shop\\src\\x.ts')).toBe('src/x.ts');
+    expect(short('E:/work/shop/src/x.ts')).toBe('src/x.ts');
+    expect(short('C:\\Users\\ada\\private\\other\\y.conf')).toBe('…/other/y.conf');
+    expect(short('C:/Users/ada/private/other/y.conf')).toBe('…/other/y.conf');
   });
 
   it('describes Bash, search, web and subagent calls without their payloads', () => {

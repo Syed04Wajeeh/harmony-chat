@@ -132,6 +132,9 @@ export function loadAgentdConfig(env: Record<string, string | undefined>): Agent
 
 export class AlreadyRunning extends Error {}
 
+/** A Windows named pipe is not a file: it has no mode and disappears with its process. */
+const socketIsFile = process.platform !== 'win32';
+
 /**
  * Takes the pidfile, or throws `AlreadyRunning` when a live daemon holds it: its process is alive
  * and either answers on the socket or only just wrote the file (it is about to listen).
@@ -736,7 +739,7 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
   if (!deps.noSocket) {
     try {
       // A stale socket file from a dead daemon is replaced; a live one was ruled out by the pidfile.
-      rmSync(config.paths.socket, { force: true });
+      if (socketIsFile) rmSync(config.paths.socket, { force: true });
       server = net.createServer((socket) => {
         let buffer = '';
         let handled = false;
@@ -770,7 +773,7 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
       } finally {
         process.umask(previous);
       }
-      chmodSync(config.paths.socket, 0o600);
+      if (socketIsFile) chmodSync(config.paths.socket, 0o600);
     } catch (error) {
       rmSync(config.paths.pid, { force: true });
       if ((error as NodeJS.ErrnoException).code === 'EADDRINUSE') throw new AlreadyRunning();
@@ -810,7 +813,7 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
       client.closeGateway();
       await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
       if (!deps.noSocket) {
-        rmSync(config.paths.socket, { force: true });
+        if (socketIsFile) rmSync(config.paths.socket, { force: true });
         rmSync(config.paths.pid, { force: true });
       }
       resolveClosed();

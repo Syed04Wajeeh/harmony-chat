@@ -86,15 +86,26 @@ export function describeCommand(command: string, max = 90): string {
   return clip(text, max);
 }
 
-/** A path relative to the working folder when it is inside it, else its last two segments. */
-export function shortPath(file: string, cwd: string | undefined): string {
+/**
+ * A path relative to the working folder when it is inside it, else its last two segments. Always
+ * shown with forward slashes. Windows accepts both separators, so both are split there.
+ */
+export function shortPath(
+  file: string,
+  cwd: string | undefined,
+  platformPath: typeof path.posix = path,
+): string {
   const clean = redactText(file);
-  if (cwd && path.isAbsolute(clean)) {
-    const rel = path.relative(cwd, clean);
-    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return clip(rel, 80);
+  const windows = platformPath.sep === '\\';
+  const slashes = (value: string) => (windows ? value.replaceAll('\\', '/') : value);
+  if (cwd && platformPath.isAbsolute(clean)) {
+    const rel = platformPath.relative(cwd, clean);
+    if (rel && !rel.startsWith('..') && !platformPath.isAbsolute(rel)) {
+      return clip(slashes(rel), 80);
+    }
   }
-  const parts = clean.split(path.sep).filter(Boolean);
-  return clip(parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : clean, 80);
+  const parts = slashes(clean).split('/').filter(Boolean);
+  return clip(parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : slashes(clean), 80);
 }
 
 const str = (value: unknown): string | undefined =>

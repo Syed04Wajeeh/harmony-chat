@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { PanelView } from '@harmony/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { callDaemon, ensureDaemon, trimEvent, viaDaemon } from '../src/agentd-client.js';
-import { resolveToken } from '../src/agentd-config.js';
+import { resolveToken, socketPath } from '../src/agentd-config.js';
 import {
   AlreadyRunning,
   loadAgentdConfig,
@@ -17,6 +17,7 @@ import {
 import type { ControlEvent } from '../src/control.js';
 import { ADA, BEN, FakeHarmony, OTHER_BOT, TOKEN } from './fake-harmony.js';
 
+const windows = process.platform === 'win32';
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until<T>(fn: () => T | undefined | false, ms = 4000): Promise<T> {
   const deadline = Date.now() + ms;
@@ -401,8 +402,8 @@ describe('harmony-agentd', () => {
       await sleep(5);
     }
     await flush(d);
-    await sleep(100);
-    expect(agentPanels().length).toBeLessThanOrEqual(3);
+    // Old panels are deleted one by one behind the writes; how long that takes depends on the machine.
+    await until(() => agentPanels().length <= 3);
     expect(fake.panels.size).toBeLessThanOrEqual(20);
     expect(text(panelView(sessionPanelKey))).toContain('25 done');
   });
@@ -440,13 +441,17 @@ describe('harmony-agentd', () => {
     expect(text(panelView(sessionPanelKey))).toContain('Ended');
   });
 
-  describe('over the unix socket', () => {
-    it('answers hooks, is mode 600, and a second daemon for the same bot refuses to run', async () => {
+  describe('over the socket', () => {
+    it.skipIf(windows)('is a mode 600 socket in a mode 700 directory', async () => {
       const d = await start({}, false);
       const st = await import('node:fs').then((fs) => fs.statSync(d.config.paths.socket));
       expect(st.mode & 0o077).toBe(0);
       const dirMode = await import('node:fs').then((fs) => fs.statSync(d.config.paths.dir).mode);
       expect(dirMode & 0o077).toBe(0);
+    });
+
+    it('answers hooks, and a second daemon for the same bot refuses to run', async () => {
+      const d = await start({}, false);
       const viaSocket = await viaDaemon(
         JSON.stringify({ ...fixture[0], hook_event_name: 'SessionStart' }),
         {
@@ -588,6 +593,16 @@ describe('the hook when the daemon cannot be used', () => {
   });
 });
 
+describe('the socket path', () => {
+  it('is a file in the daemon folder, or a pipe per folder and bot on Windows', () => {
+    expect(socketPath('/run/h', 'abc', 'linux')).toBe(path.join('/run/h', 'abc.sock'));
+    const pipe = socketPath('C:\\h', 'abc', 'win32');
+    expect(pipe).toMatch(/^\\\\\.\\pipe\\harmony-agentd-[0-9a-f]{24}$/);
+    expect(socketPath('C:\\other', 'abc', 'win32')).not.toBe(pipe);
+    expect(socketPath('C:\\h', 'abd', 'win32')).not.toBe(pipe);
+  });
+});
+
 describe('the bot token file', () => {
   const file = (content: string, mode: number) => {
     const dir = tmpDir();
@@ -596,20 +611,23 @@ describe('the bot token file', () => {
     chmodSync(p, mode);
     return p;
   };
-  it('reads a bare token or an env file, and refuses a file others can read', () => {
+  it('reads a bare token or an env file', () => {
     expect(resolveToken({ HARMONY_BOT_TOKEN_FILE: file(`${TOKEN}\n`, 0o600) })).toBe(TOKEN);
     expect(
       resolveToken({
         HARMONY_BOT_TOKEN_FILE: file(`# bot\nOTHER=1\nHARMONY_BOT_TOKEN="${TOKEN}"\n`, 0o600),
       }),
     ).toBe(TOKEN);
-    expect(() => resolveToken({ HARMONY_BOT_TOKEN_FILE: file(TOKEN, 0o644) })).toThrow(/chmod 600/);
     expect(() => resolveToken({ HARMONY_BOT_TOKEN_FILE: file('nothing here', 0o600) })).toThrow(
       /no bot token/,
     );
     expect(() => resolveToken({ HARMONY_BOT_TOKEN_FILE: '/nonexistent/file' })).toThrow(
       /cannot be read/,
     );
+  });
+  // Windows has no group and other bits: access is the file's ACL, which is not checked.
+  it.skipIf(windows)('refuses a file others can read', () => {
+    expect(() => resolveToken({ HARMONY_BOT_TOKEN_FILE: file(TOKEN, 0o644) })).toThrow(/chmod 600/);
   });
   it('prefers the variable and never puts the token in an error', () => {
     expect(resolveToken({ HARMONY_BOT_TOKEN: TOKEN, HARMONY_BOT_TOKEN_FILE: '/nope' })).toBe(TOKEN);

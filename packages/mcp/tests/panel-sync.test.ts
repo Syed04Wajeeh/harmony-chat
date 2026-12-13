@@ -39,6 +39,7 @@ describe('PanelSync', () => {
   it('writes a panel at most once per interval and the last state wins', async () => {
     const fake = fakeApi();
     const sync = new PanelSync(fake.api, { minIntervalMs: 100, gapMs: 0 });
+    const started = Date.now();
     for (let i = 1; i <= 50; i += 1) {
       sync.set('c', 'cc-a', () => view(i));
       await sleep(2);
@@ -47,7 +48,9 @@ describe('PanelSync', () => {
     sync.close();
     const times = fake.puts.map((p) => p.at);
     expect(fake.puts.length).toBeGreaterThanOrEqual(2);
-    expect(fake.puts.length).toBeLessThanOrEqual(6);
+    // Timers are coarse on some systems (15 ms steps on Windows), so count intervals, not changes.
+    expect(fake.puts.length).toBeLessThanOrEqual(Math.ceil((Date.now() - started) / 90) + 1);
+    expect(fake.puts.length).toBeLessThan(50);
     for (let i = 1; i < times.length; i += 1) {
       expect((times[i] ?? 0) - (times[i - 1] ?? 0)).toBeGreaterThanOrEqual(90);
     }
