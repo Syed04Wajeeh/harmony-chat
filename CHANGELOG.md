@@ -6,19 +6,22 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ### Upgrading
 
-Back up Postgres first: the migrations run on start and only move forward.
+Back up Postgres first: the migrations run on start and only move forward. `scripts/backup.sh` does it; [Upgrading](docs/upgrading.md) has every step and the way back.
 
 - **New tables for GIFs.** The `gifs` module adds three tables of its own (`gifs:0001_gifs`) and changes no existing one.
 - **Profile looks (0027).** The migration adds two columns to `user_profiles`. If `PERKS_DEFAULT` is a list instead of `all`, add `profile_styles` to it to let everyone use looks.
 - **Voice (0026).** The migration adds the `voice` channel kind, a per-member voice mute and the three voice permissions. Nothing visible changes until voice is installed.
+- **Camera and screen sharing (0028).** The migration gives @everyone the new permission `share_video`. `scripts/deploy.sh` also recreates the LiveKit container with the video codecs; calls that are running then reconnect. Nothing changes in nginx.
 
 ### Added
 
 - **Voice channels.** Click a voice channel to talk, see who is inside, who is speaking and who is muted, and keep browsing with the call in a small card. Includes microphone and speaker choice with a test, a volume per person, hold to talk, join and leave sounds, automatic reconnecting and moderator controls. It is off until you install it (`scripts/voice.sh on`, then `scripts/deploy.sh`), an admin can switch it off at any time, and it can be removed completely. See [docs/voice.md](docs/voice.md).
 - **Dress up your profile.** 16 picture decorations, 10 nameplates, 8 card borders, 8 effects, and colors, blends and lettering for your name, all picked from galleries that show them on you. Names stay readable on every built-in theme, Reduce motion keeps everything still, and you can turn off how other people dress up. Free for everyone unless an admin limits it. [What there is](docs/customization.md#profile-looks).
+- **Camera and screen sharing.** In a voice channel, turn on your camera or show a screen, a window or a tab, with sound where the browser can do it. A shared screen appears as a card with a Live badge and is sent only to the people who press Watch. You can make it large, fill the screen, or put it in a small window in front of other programs, and you see who is watching yours. Phones can watch and use both cameras. Admins switch cameras and screen sharing on or off separately and set the highest quality.
 - **Connect Claude Code with one line.** A button in a dashboard channel gives you a line to paste on the computer; it sets up the bot, the hook and the settings, and one command removes it all again. It replaces pasting about 100 lines of settings, which still works. [Guide](docs/agents.md#connect-a-computer).
 - **Answer Claude Code from Harmony.** When it asks for permission, the question is on its card with Approve and Deny, next to a field for notes to the agent or one of its helpers. The terminal still asks as well.
 - **GIFs.** A GIF button next to the message box opens a picker with search, trending, categories and your favorites; one press sends. GIFs in a chat play by themselves, rest while off screen, keep their place while loading, and stay still with a play button when Reduce motion is on. They come from KLIPY and are off until an instance admin adds a key under User settings, GIFs; until then nobody else sees anything about them. Each person's browser talks to KLIPY directly. [How to turn them on](docs/modules.md#gifs), [what KLIPY sees](docs/security/trust-model.md#gifs).
+- **Backup and restore.** `scripts/backup.sh` saves the database while Harmony runs, and `scripts/restore.sh` puts a backup back. [Upgrading](docs/upgrading.md).
 
 ### Changed
 
@@ -42,6 +45,7 @@ Back up Postgres first: the migrations run on start and only move forward.
 - **Short profile cards fill their window,** and text on a card's button is readable on any accent color.
 - **Channel types in Create channel are whole rows to tap,** with normal radio buttons on phones.
 - **Your own message no longer jumps when it is sent.** A follow-up message showed your name and picture again until the server confirmed it.
+- **Easier with a screen reader or voice control.** Letters in placeholder pictures are no longer read out, day lines in a chat are part of its list, and buttons are called what they show. Every screen is now checked automatically, in dark and light, on desktop and phone.
 - **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.
 - **The newest message stays in view when the keyboard opens.** The list sometimes stopped following and stayed where it was, behind the keyboard.
 - **The agent control room works on Windows.** `harmony-agentd` listens on a named pipe there; it used to fail with `EACCES`, so the hook fell back to direct mode. Files outside the working folder are now shortened on the panels on Windows too; they were shown with their full path.

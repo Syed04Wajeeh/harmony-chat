@@ -790,6 +790,7 @@ test.describe('profiles, emoji and perks', () => {
         'profile_banner_image',
         'cross_server_emoji',
         'custom_status_emoji',
+        'profile_styles',
       ]) {
         await api.ada.request('PUT', `/api/admin/users/${ids[name]}/perks`, { perk });
       }
@@ -816,19 +817,35 @@ test.describe('profiles, emoji and perks', () => {
     await api.linus.request('PATCH', '/api/me/profile', {
       bannerAttachmentId: banner.id,
       accentColor: 0x539bf5,
+      look: {
+        decoration: 'leaves',
+        nameplate: 'hills',
+        border: 'vines',
+        nameFont: 'serif',
+        nameColors: [0x6fcf97, 0x56ccf2],
+      },
       pronouns: 'he/him',
       bio: 'Short books, long conversations. Currently re-reading **Piranesi** and drinking too much tea.',
       status: { emoji: token('sunny'), text: 'Reading in the garden', duration: 'today' },
     });
     await api.ada.request('PATCH', '/api/me/profile', {
       bannerColor: 0x2da58e,
+      bannerColorEnd: 0x3b5bdb,
       accentColor: 0x2da58e,
+      look: {
+        decoration: 'aurora',
+        nameplate: 'starfield',
+        border: 'aurora',
+        nameFont: 'rounded',
+        nameColors: [0x7be0c3, 0x8fa8ff],
+      },
       pronouns: 'she/her',
       bio: 'Organizer of the book club. Ask me about the reading list.',
       status: { emoji: '📚', text: 'Choosing the next book', duration: '4h' },
     });
     await api.grace.request('PATCH', '/api/me/profile', {
       bannerColor: 0xd264b6,
+      look: { decoration: 'cat', nameplate: 'petals', nameFont: 'handwritten' },
       status: { emoji: token('leafy'), text: 'Back at 3', duration: '1h' },
     });
 
@@ -882,6 +899,11 @@ test.describe('profiles, emoji and perks', () => {
     await editor.page.getByText('About me').waitFor();
     await editor.page.waitForTimeout(500);
     await editor.page.screenshot({ path: shot('desktop-profile-editor') });
+    await editor.page
+      .getByRole('tablist', { name: 'Parts of your profile' })
+      .evaluate((tabs) => tabs.scrollIntoView({ block: 'start' }));
+    await editor.page.waitForTimeout(400);
+    await editor.page.screenshot({ path: shot('desktop-profile-looks') });
     await editor.context.close();
 
     const emoji = await visit(browser, ada, DESKTOP, `/settings/server/${seeded.guildId}/emoji`);

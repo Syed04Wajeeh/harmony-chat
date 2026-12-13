@@ -16,20 +16,27 @@ const DEPARTURE_SECONDS = 20;
 const ROOM_PREFIX = 'voice-';
 const roomName = (channelId: string) => `${ROOM_PREFIX}${channelId}`;
 
-export interface MediaParticipant {
+/** What someone may send into a call. */
+export interface PublishRights {
+  canSpeak: boolean;
+  canCamera: boolean;
+  canScreen: boolean;
+}
+
+export interface MediaParticipant extends PublishRights {
   channelId: string;
   userId: string;
   session: string;
   /** Their audio path is up; before that they only opened the signalling connection. */
   active: boolean;
-  canSpeak: boolean;
+  camera: boolean;
+  screen: boolean;
 }
 
-export interface PassRequest {
+export interface PassRequest extends PublishRights {
   channelId: string;
   userId: string;
   session: string;
-  canSpeak: boolean;
 }
 
 /** The media server as the voice service sees it; tests put a fake in its place. */
@@ -39,14 +46,24 @@ export interface VoiceMedia {
   rooms(): Promise<string[]>;
   participants(channelId: string): Promise<MediaParticipant[]>;
   remove(channelId: string, userId: string): Promise<void>;
-  setCanSpeak(channelId: string, userId: string, canSpeak: boolean): Promise<void>;
+  /** Whatever they send but may no longer send is cut off at once. */
+  setRights(channelId: string, userId: string, rights: PublishRights): Promise<void>;
   pass(request: PassRequest): Promise<string>;
   /** Throws unless the body was signed with our secret. */
   verifyWebhook(body: string, authorization: string | undefined): Promise<void>;
 }
 
-/** Microphone only: camera and screen sources join the list when step 10 adds their switches. */
-const sources = (canSpeak: boolean) => (canSpeak ? [TrackSource.MICROPHONE] : []);
+/** The grant for a pass and for someone already inside. An empty source list would allow all. */
+function publishing({ canSpeak, canCamera, canScreen }: PublishRights) {
+  const canPublishSources = [
+    ...(canSpeak ? [TrackSource.MICROPHONE] : []),
+    ...(canCamera ? [TrackSource.CAMERA] : []),
+    ...(canScreen ? [TrackSource.SCREEN_SHARE] : []),
+    // Someone who is muted must not be heard through the sound of their screen either.
+    ...(canScreen && canSpeak ? [TrackSource.SCREEN_SHARE_AUDIO] : []),
+  ];
+  return { canPublish: canPublishSources.length > 0, canPublishSources, canPublishData: false };
+}
 
 const ignoreMissing = (error: unknown): void => {
   if (error instanceof ServerError && error.status === 404) return;
@@ -95,33 +112,38 @@ export class LiveKitMedia implements VoiceMedia {
     });
     return list
       .filter((participant) => participant.state !== ParticipantInfo_State.DISCONNECTED)
-      .map((participant) => ({
-        channelId,
-        userId: participant.identity,
-        session: participant.attributes['session'] ?? '',
-        active: participant.state === ParticipantInfo_State.ACTIVE,
-        canSpeak: participant.permission?.canPublish ?? false,
-      }));
+      .map(({ identity, attributes, state, permission, tracks }) => {
+        const may = (source: TrackSource) =>
+          permission?.canPublish === true && permission.canPublishSources.includes(source);
+        const sends = (source: TrackSource) =>
+          tracks.some((track) => track.source === source && !track.muted);
+        return {
+          channelId,
+          userId: identity,
+          session: attributes['session'] ?? '',
+          active: state === ParticipantInfo_State.ACTIVE,
+          canSpeak: may(TrackSource.MICROPHONE),
+          canCamera: may(TrackSource.CAMERA),
+          canScreen: may(TrackSource.SCREEN_SHARE),
+          camera: sends(TrackSource.CAMERA),
+          screen: sends(TrackSource.SCREEN_SHARE),
+        };
+      });
   }
 
   async remove(channelId: string, userId: string): Promise<void> {
     await this.client.removeParticipant(roomName(channelId), userId).catch(ignoreMissing);
   }
 
-  async setCanSpeak(channelId: string, userId: string, canSpeak: boolean): Promise<void> {
+  async setRights(channelId: string, userId: string, rights: PublishRights): Promise<void> {
     await this.client
       .updateParticipant(roomName(channelId), userId, {
-        permission: {
-          canSubscribe: true,
-          canPublish: canSpeak,
-          canPublishSources: sources(canSpeak),
-          canPublishData: false,
-        },
+        permission: { canSubscribe: true, ...publishing(rights) },
       })
       .catch(ignoreMissing);
   }
 
-  async pass({ channelId, userId, session, canSpeak }: PassRequest): Promise<string> {
+  async pass({ channelId, userId, session, ...rights }: PassRequest): Promise<string> {
     const token = new AccessToken(this.apiKey, this.secret, {
       identity: userId,
       ttl: PASS_TTL_SECONDS,
@@ -131,9 +153,7 @@ export class LiveKitMedia implements VoiceMedia {
       roomJoin: true,
       room: roomName(channelId),
       canSubscribe: true,
-      canPublish: canSpeak,
-      canPublishSources: sources(canSpeak),
-      canPublishData: false,
+      ...publishing(rights),
       canUpdateOwnMetadata: false,
     });
     return token.toJwt();

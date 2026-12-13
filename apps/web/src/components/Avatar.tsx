@@ -47,13 +47,14 @@ export function Avatar({ user, size = 40, status, look }: AvatarProps) {
       ? { width: MESSAGE_SIZE, height: MESSAGE_SIZE, fontSize: `calc(${MESSAGE_SIZE} * 0.4)` }
       : { width: size, height: size, fontSize: size * 0.4 };
   return (
-    <span className="avatar" data-harmony="avatar" style={box}>
+    <span className="avatar" aria-hidden="true" data-harmony="avatar" style={box}>
       {user.avatarUrl ? (
         <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />
       ) : (
-        <span className={`avatar-fallback tone-${String(toneFor(user.id))}`}>
-          {initialsOf(user.displayName)}
-        </span>
+        <span
+          className={`avatar-fallback tone-${String(toneFor(user.id))}`}
+          data-initials={initialsOf(user.displayName)}
+        />
       )}
       {decoration && (size === 'message' || size >= DECORATED_FROM) && (
         <Decoration id={decoration} />
@@ -74,9 +75,10 @@ export function GuildIcon({ guild, size = 44 }: GuildIconProps) {
       {guild.iconUrl ? (
         <img src={guild.iconUrl} alt="" width={size} height={size} />
       ) : (
-        <span className={`avatar-fallback tone-${String(toneFor(guild.id))}`}>
-          {initialsOf(guild.name)}
-        </span>
+        <span
+          className={`avatar-fallback tone-${String(toneFor(guild.id))}`}
+          data-initials={initialsOf(guild.name)}
+        />
       )}
     </span>
   );

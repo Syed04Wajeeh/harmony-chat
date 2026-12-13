@@ -3,34 +3,13 @@ import { api, ApiError } from '../api/client.js';
 import { useUi } from '../store/ui.js';
 import { IDLE_CALL, routeVoiceFrame, useVoice } from '../store/voice.js';
 import { CallController } from './call.js';
-import type { EngineEvents, Listening, MicState, VoiceEngine } from './engine.js';
+import type { EngineEvents } from './engine.js';
 import { updatePrefs } from './prefs.js';
+import { FakeEngine } from './testing.js';
 
 vi.mock('./sounds.js', () => ({ chime: vi.fn() }));
 
 const SESSION = 'session-one';
-
-class FakeEngine implements VoiceEngine {
-  mic: MicState | null = null;
-  listening: Listening | null = null;
-  closed = false;
-  constructor(
-    readonly events: EngineEvents,
-    private readonly works: () => boolean,
-  ) {}
-  connect = () => (this.works() ? Promise.resolve() : Promise.reject(new Error('no route')));
-  setMic = (mic: MicState) => {
-    this.mic = mic;
-  };
-  setListening = (listening: Listening) => {
-    this.listening = listening;
-  };
-  allowSound = () => Promise.resolve();
-  close = () => {
-    this.closed = true;
-    return Promise.resolve();
-  };
-}
 
 let engines: FakeEngine[];
 let reachable: boolean;
@@ -61,11 +40,15 @@ beforeEach(() => {
   useVoice.setState({ ...IDLE_CALL, enabled: true, muted: false, deafened: false, rooms: {} });
   useUi.setState({ toasts: [] });
   updatePrefs({ mode: 'open', inputId: '', outputId: '', volumes: {} });
-  joinVoice = vi
-    .spyOn(api, 'joinVoice')
-    .mockImplementation((channelId) =>
-      Promise.resolve({ channelId, token: 'pass', canSpeak: true }),
-    );
+  joinVoice = vi.spyOn(api, 'joinVoice').mockImplementation((channelId) =>
+    Promise.resolve({
+      channelId,
+      token: 'pass',
+      canSpeak: true,
+      canCamera: true,
+      canScreen: true,
+    }),
+  );
   update = vi.spyOn(api, 'updateVoiceSelf').mockResolvedValue(undefined);
   leaveVoice = vi.spyOn(api, 'leaveVoice').mockResolvedValue(undefined);
   call = new CallController({
@@ -101,7 +84,12 @@ describe('joining', () => {
     await call.join('1');
     expect(current()).toEqual({ channelId: '1', state: 'connected' });
     expect(engine().mic).toEqual({ publish: true, muted: false, open: true, deviceId: '' });
-    expect(update).toHaveBeenLastCalledWith({ session: SESSION, muted: false, deafened: false });
+    expect(update).toHaveBeenLastCalledWith({
+      session: SESSION,
+      muted: false,
+      deafened: false,
+      watching: [],
+    });
   });
 
   it('leaves the running call alone when the next channel is full', async () => {
@@ -193,17 +181,27 @@ describe('microphone and sound', () => {
     await call.join('1');
     engine().events.micFailed(new DOMException('no', 'NotAllowedError'));
     expect(useVoice.getState().micProblem).toBe('blocked');
-    expect(update).toHaveBeenLastCalledWith({ session: SESSION, muted: true, deafened: false });
+    expect(update).toHaveBeenLastCalledWith({
+      session: SESSION,
+      muted: true,
+      deafened: false,
+      watching: [],
+    });
     call.toggleMute();
     expect(useVoice.getState()).toMatchObject({ micProblem: null, muted: false });
-    expect(update).toHaveBeenLastCalledWith({ session: SESSION, muted: false, deafened: false });
+    expect(update).toHaveBeenLastCalledWith({
+      session: SESSION,
+      muted: false,
+      deafened: false,
+      watching: [],
+    });
   });
 
   it('lets go of the microphone when the right to speak goes away', async () => {
     await call.join('1');
-    engine().events.canSpeak(false);
+    engine().events.rights({ canSpeak: false, canCamera: false, canScreen: false });
     expect(engine().mic?.publish).toBe(false);
-    engine().events.canSpeak(true);
+    engine().events.rights({ canSpeak: true, canCamera: true, canScreen: true });
     expect(engine().mic?.publish).toBe(true);
   });
 });
@@ -279,7 +277,14 @@ describe('what the server decides', () => {
   it('hangs up and leaves nothing on screen when voice is turned off', async () => {
     vi.spyOn(api, 'voice').mockRejectedValue(new Error('not asked'));
     await call.join('1');
-    routeVoiceFrame({ type: 'voice.status', enabled: false, maxPerChannel: 10 });
+    routeVoiceFrame({
+      type: 'voice.status',
+      enabled: false,
+      maxPerChannel: 10,
+      camera: true,
+      screen: true,
+      maxQuality: '1080',
+    });
     expect(current()).toBeNull();
     expect(engine().closed).toBe(true);
     expect(toasts()).toEqual(['Voice was turned off for everyone.']);
@@ -291,6 +296,11 @@ describe('what the server decides', () => {
     call.toggleMute();
     update.mockClear();
     routeVoiceFrame({ type: 'hello' } as Parameters<typeof routeVoiceFrame>[0]);
-    expect(update).toHaveBeenCalledWith({ session: SESSION, muted: true, deafened: false });
+    expect(update).toHaveBeenCalledWith({
+      session: SESSION,
+      muted: true,
+      deafened: false,
+      watching: [],
+    });
   });
 });

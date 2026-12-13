@@ -161,6 +161,8 @@ services:
           enabled_codecs:
             - mime: audio/opus
             - mime: audio/red
+            - mime: video/vp8
+            - mime: video/rtx
         keys:
           harmony: "${LIVEKIT_API_SECRET:-}"
         webhook:

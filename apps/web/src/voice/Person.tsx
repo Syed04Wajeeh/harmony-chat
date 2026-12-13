@@ -1,24 +1,36 @@
 import * as Popover from '@radix-ui/react-popover';
 import type { VoiceMember } from '@harmony/shared';
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { api } from '../api/client.js';
 import { RangeField, SwitchRow } from '../components/settings/controls.js';
 import { Modal } from '../components/Overlay.js';
 import { useIsDesktop } from '../hooks/useMediaQuery.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
+import { channelPath } from '../lib/paths.js';
 import { attempt } from '../store/actions.js';
 import { voiceChannels } from '../store/selectors.js';
 import { useApp } from '../store/store.js';
+import { call } from './current.js';
+import { ScreenIcon } from './icons.js';
 import { setVolume, usePrefs, volumeOf } from './prefs.js';
+import { useVideo } from './video.js';
 
 /** iPhones leave the volume to the hardware buttons; there, people can only be silenced. */
-function canSetVolume(): boolean {
+export function canSetVolume(): boolean {
   const probe = document.createElement('audio');
   probe.volume = 0.5;
   return probe.volume === 0.5;
 }
 
-export const stateText = (member: VoiceMember, speaking: boolean): string => {
+export const stateText = (member: VoiceMember, speaking: boolean): string =>
+  [
+    soundText(member, speaking),
+    ...(member.camera ? ['camera on'] : []),
+    ...(member.screen ? ['sharing their screen'] : []),
+  ].join(', ');
+
+const soundText = (member: VoiceMember, speaking: boolean): string => {
   if (member.mutedByModerator) return 'Muted by a moderator';
   if (!member.canSpeak) return 'Listening only';
   if (member.deafened) return 'Deafened';
@@ -78,6 +90,22 @@ function Moderation({ member, channelId, guildId, close }: ModerationProps) {
           )
         }
       />
+      {(member.camera || member.screen) && (
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            void attempt(
+              api.moderateVoice(channelId, member.userId, { stopVideo: true }),
+              'Could not turn their video off',
+            );
+            close();
+          }}
+        >
+          Turn off their{' '}
+          {member.camera ? (member.screen ? 'camera and screen' : 'camera') : 'shared screen'}
+        </button>
+      )}
       {others.length > 0 && (
         <label className="field">
           <span>Move to</span>
@@ -133,7 +161,10 @@ export function Person({ member, channelId, className, label, children }: Person
   const desktop = useIsDesktop();
   const name = useApp((state) => state.users[member.userId]?.displayName ?? 'Someone');
   const isMe = useApp((state) => state.me?.id === member.userId);
-  const guildId = useApp((state) => state.channels[channelId]?.guildId ?? '');
+  const channel = useApp((state) => state.channels[channelId]);
+  const watching = useVideo((state) => state.watching.has(member.userId));
+  const navigate = useNavigate();
+  const guildId = channel?.guildId ?? '';
   const access = useGuildAccess(guildId, channelId);
   const moderator = access.has('moderate_voice');
 
@@ -146,6 +177,19 @@ export function Person({ member, channelId, className, label, children }: Person
   }
   const controls = (
     <div className="voice-person-menu">
+      {!isMe && member.screen && !watching && (
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={() => {
+            setOpen(false);
+            if (channel) void navigate(channelPath(channel));
+            void call.watch(channelId, member.userId);
+          }}
+        >
+          <ScreenIcon /> Watch their screen
+        </button>
+      )}
       {!isMe && <ForMe userId={member.userId} name={name} />}
       {moderator && (
         <Moderation

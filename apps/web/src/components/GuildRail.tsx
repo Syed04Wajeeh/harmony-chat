@@ -79,7 +79,7 @@ export function GuildRail({ activeGuildId }: { activeGuildId: string | null }) {
               <ChatIcon width={22} height={22} />
             </span>
           </RailItem>
-          <li className="rail-divider" role="separator" />
+          <li className="rail-divider" aria-hidden="true" />
           {sortGuilds(Object.values(guilds)).map((guild) => {
             const summary = guildUnread(all, guild.id);
             return (

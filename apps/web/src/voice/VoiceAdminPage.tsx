@@ -1,7 +1,9 @@
 import {
   MAX_VOICE_PER_CHANNEL,
   MAX_VOICE_TOTAL,
+  VIDEO_QUALITIES,
   type UpdateVoiceSettingsBody,
+  type VideoQuality,
   type VoiceAdminInfo,
 } from '@harmony/shared';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -66,6 +68,64 @@ function Limits({
   );
 }
 
+const QUALITIES: Record<VideoQuality, { name: string; text: string }> = {
+  '720': { name: 'Lighter', text: 'Up to 720p. For a slow server or slow connections.' },
+  '1080': { name: 'Sharp', text: 'Up to 1080p. Right for most.' },
+  '1440': {
+    name: 'Best',
+    text: 'Up to 1440p, or 1080p with 60 pictures a second for games. Needs fast computers.',
+  },
+};
+
+function Video({
+  info,
+  save,
+}: {
+  info: VoiceAdminInfo;
+  save: (patch: UpdateVoiceSettingsBody) => Promise<boolean>;
+}) {
+  const { camera, screen, maxQuality } = info.settings;
+  return (
+    <>
+      <SwitchRow
+        label="Cameras"
+        description="People can show themselves. Turning this off ends every camera at once; the calls go on."
+        checked={camera}
+        onChange={(on) => void save({ camera: on })}
+      />
+      <SwitchRow
+        label="Screen sharing"
+        description="People can show their screen or a window. Turning this off ends every shared screen at once; the calls go on."
+        checked={screen}
+        onChange={(on) => void save({ screen: on })}
+      />
+      {screen && (
+        <fieldset className="field kind-picker">
+          <legend>Highest quality of shared screens</legend>
+          {VIDEO_QUALITIES.map((quality) => (
+            <label
+              key={quality}
+              className="kind-option"
+              data-selected={maxQuality === quality || undefined}
+            >
+              <span>
+                <strong>{QUALITIES[quality].name}</strong>
+                <small>{QUALITIES[quality].text}</small>
+              </span>
+              <input
+                type="radio"
+                name="max-quality"
+                checked={maxQuality === quality}
+                onChange={() => void save({ maxQuality: quality })}
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
+    </>
+  );
+}
+
 /** Instance admins switch voice on and off for everyone and set the limits. */
 export function VoiceAdminPage() {
   const [info, setInfo] = useState<VoiceAdminInfo | null>(null);
@@ -127,6 +187,14 @@ export function VoiceAdminPage() {
               </p>
             )}
           </SettingsCard>
+          {on && (
+            <SettingsCard
+              title="Camera and screen"
+              description="Pictures need far more than voices do. They are only sent to people who are looking at them."
+            >
+              <Video info={info} save={save} />
+            </SettingsCard>
+          )}
           {on && (
             <SettingsCard
               title="Limits"

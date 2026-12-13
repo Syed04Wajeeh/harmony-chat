@@ -3,69 +3,15 @@ import { useCoarsePointer } from '../hooks/useMediaQuery.js';
 import { Segmented, SwitchRow } from '../components/settings/controls.js';
 import { SettingsCard, SettingsPage } from '../components/settings/SettingsLayout.js';
 import { useVoice } from '../store/voice.js';
+import { CameraPreview } from './CameraPreview.js';
+import { canShareScreen } from './capture.js';
+import { DevicePicker, useDevices } from './devices.js';
 import { micMessage } from './messages.js';
 import { LEVELS, TEST_SECONDS, testMic, type TestPhase, type TestResult } from './micTest.js';
 import { updatePrefs, usePrefs } from './prefs.js';
 import { chime } from './sounds.js';
 
 const canPickOutput = () => 'setSinkId' in HTMLMediaElement.prototype;
-
-/** The names stay hidden by the browser until the microphone was allowed once. */
-function useDevices(refreshKey: unknown): MediaDeviceInfo[] {
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  useEffect(() => {
-    const media = navigator.mediaDevices as MediaDevices | undefined;
-    if (!media) return;
-    let gone = false;
-    const load = () => {
-      media.enumerateDevices().then(
-        (found) => !gone && setDevices(found),
-        () => undefined,
-      );
-    };
-    load();
-    media.addEventListener('devicechange', load);
-    return () => {
-      gone = true;
-      media.removeEventListener('devicechange', load);
-    };
-  }, [refreshKey]);
-  return devices;
-}
-
-function DevicePicker({
-  label,
-  kind,
-  devices,
-  value,
-  onChange,
-}: {
-  label: string;
-  kind: MediaDeviceKind;
-  devices: readonly MediaDeviceInfo[];
-  value: string;
-  onChange: (deviceId: string) => void;
-}) {
-  const named = devices.filter(
-    (device) => device.kind === kind && device.label && device.deviceId !== 'default',
-  );
-  return (
-    <label className="field">
-      <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">Same as the system</option>
-        {value && !named.some((device) => device.deviceId === value) && (
-          <option value={value}>The one you picked (not connected)</option>
-        )}
-        {named.map((device) => (
-          <option key={device.deviceId} value={device.deviceId}>
-            {device.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 const PHASE_TEXT: Record<TestPhase, string> = {
   idle: 'Say something, then hear how you sound to the others.',
@@ -183,12 +129,17 @@ export function VoiceSettingsPage() {
   const inCall = useVoice((state) => state.call?.state === 'connected');
   const devices = useDevices(`${String(tests)}${String(inCall)}`);
   const touch = useCoarsePointer();
-  const unnamed = !devices.some((device) => device.label);
+  const unnamed = !devices.some((device) => device.kind === 'audioinput' && device.label);
+  const cameras = useVoice((state) => state.camera);
+  const screens = useVoice((state) => state.screen);
+  const [previewing, setPreviewing] = useState(false);
 
   return (
-    <SettingsPage title="Voice" back="/settings/user">
+    <SettingsPage title={cameras ? 'Voice and camera' : 'Voice'} back="/settings/user">
       <p className="settings-lead">
-        Your microphone and sound in voice channels. Saved on this device only.
+        {cameras
+          ? 'Your microphone, sound and camera in voice channels. Saved on this device only.'
+          : 'Your microphone and sound in voice channels. Saved on this device only.'}
       </p>
       <div className="voice-settings">
         <SettingsCard title="Microphone">
@@ -254,6 +205,53 @@ export function VoiceSettingsPage() {
             </>
           )}
         </SettingsCard>
+        {cameras && (
+          <SettingsCard title="Camera">
+            {!touch && (
+              <DevicePicker
+                label="Camera"
+                kind="videoinput"
+                devices={devices}
+                value={prefs.cameraId}
+                onChange={(cameraId) => updatePrefs({ cameraId })}
+              />
+            )}
+            {previewing && <CameraPreview onOpened={() => setTests((count) => count + 1)} />}
+            <div>
+              <button
+                type="button"
+                className="button"
+                aria-expanded={previewing}
+                onClick={() => setPreviewing(!previewing)}
+              >
+                {previewing ? 'Stop the preview' : 'Test camera'}
+              </button>
+            </div>
+            <p className="settings-card-description">Only you see the test.</p>
+            <SwitchRow
+              label="Show me the picture first"
+              description="You see yourself and press again before the others see you."
+              checked={prefs.cameraPreview}
+              onChange={(cameraPreview) => updatePrefs({ cameraPreview })}
+            />
+          </SettingsCard>
+        )}
+        {(cameras || screens) && (
+          <SettingsCard title="Watching others">
+            <SwitchRow
+              label="Save data"
+              description="Cameras and shared screens are less sharp and need much less of your connection. Good on mobile data."
+              checked={prefs.saveData}
+              onChange={(saveData) => updatePrefs({ saveData })}
+            />
+            {screens && !canShareScreen() && (
+              <p className="settings-card-description">
+                You can watch shared screens here, but this browser cannot share its own. Phones and
+                tablets usually cannot; use a computer for that.
+              </p>
+            )}
+          </SettingsCard>
+        )}
         {touch && 'wakeLock' in navigator && (
           <SettingsCard title="Phone">
             <SwitchRow

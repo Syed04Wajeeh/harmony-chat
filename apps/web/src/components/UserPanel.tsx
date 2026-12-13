@@ -44,10 +44,7 @@ export function UserPanel() {
   return (
     <div className="user-panel" data-harmony="user-panel">
       <Menu>
-        <MenuTrigger
-          className="user-panel-button"
-          aria-label={`Status: ${current?.label ?? ''}. Change status`}
-        >
+        <MenuTrigger className="user-panel-button">
           {look?.nameplate && <Nameplate id={look.nameplate} />}
           <Avatar user={me} size={40} status={shown} />
           <span className="user-panel-text">
@@ -65,6 +62,7 @@ export function UserPanel() {
               )}
             </span>
           </span>
+          <span className="sr-only">{`Status: ${current?.label ?? ''}. Change status`}</span>
         </MenuTrigger>
         <MenuContent side="top" align="start">
           {STATUSES.map((status) => (

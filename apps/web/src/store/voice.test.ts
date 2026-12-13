@@ -9,6 +9,9 @@ const member = (userId: string): VoiceMember => ({
   deafened: false,
   canSpeak: true,
   mutedByModerator: false,
+  camera: false,
+  screen: false,
+  watching: [],
   joinedAt: '2026-12-01T10:00:00.000Z',
 });
 const room = (channelId: string, rev: number, ...users: string[]): VoiceRoom => ({
@@ -24,7 +27,13 @@ beforeEach(() => {
 });
 
 describe('who is in a voice channel', () => {
-  const info = { enabled: true, maxPerChannel: 10 };
+  const info = {
+    enabled: true,
+    maxPerChannel: 10,
+    camera: true,
+    screen: true,
+    maxQuality: '1080' as const,
+  };
 
   it('ignores an update that is older than what is shown', () => {
     const { receiveInfo, receive } = useVoice.getState();
@@ -49,7 +58,7 @@ describe('who is in a voice channel', () => {
   it('forgets everything when voice is switched off', () => {
     const { receiveInfo, receive } = useVoice.getState();
     receiveInfo({ ...info, rev: 5, rooms: [room('1', 5, 'ada')] });
-    receive({ type: 'voice.status', enabled: false, maxPerChannel: 10 });
+    receive({ ...info, type: 'voice.status', enabled: false });
     expect(useVoice.getState()).toMatchObject({ enabled: false, rooms: {} });
   });
 });

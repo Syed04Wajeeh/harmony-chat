@@ -171,6 +171,11 @@
   mask: linear-gradient(90deg, transparent 56%, currentcolor 86%);
 }
 
+/* Your own panel is too short to keep the picture clear of the status text. */
+.user-panel-button > .plate svg {
+  opacity: 0.45;
+}
+
 /* A long name can reach the picture; a halo in the panel's color keeps it apart. */
 .plate ~ :is(.member-text, .member-name, .user-panel-text) {
   filter: drop-shadow(0 0 2px var(--color-bg-panel)) drop-shadow(0 0 2px var(--color-bg-panel));

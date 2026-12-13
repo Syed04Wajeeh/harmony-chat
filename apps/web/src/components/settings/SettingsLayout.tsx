@@ -79,7 +79,7 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
         <button
           type="button"
           className="settings-close"
-          aria-label="Close settings"
+          aria-label={desktop ? 'Close settings, Esc' : 'Close settings'}
           onClick={() => void navigate('/')}
         >
           <CloseIcon width={22} height={22} />

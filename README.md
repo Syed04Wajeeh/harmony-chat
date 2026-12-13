@@ -174,7 +174,7 @@ tailscale serve --bg --https=18470 http://127.0.0.1:8470
 
 Voice channels are optional and off. To add them, run `scripts/voice.sh on` and then `scripts/deploy.sh`; [docs/voice.md](docs/voice.md) has the details, including the one UDP port they use on your tailnet.
 
-To update later, run `scripts/deploy.sh`. It rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
+To update later, save the database with `scripts/backup.sh` and run `scripts/deploy.sh`; [docs/upgrading.md](docs/upgrading.md) has the steps and the way back. The script rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
 
 ## Local development
 
@@ -221,7 +221,7 @@ deploy/
 loadtest/      k6 scenarios, failover and cross-instance scripts, raw results
 examples/      echo bot, homelab operations bot, Uptime Kuma recipe, curl script for webhooks
 docs/          API, security, performance, modules, permissions, theming, screenshots
-scripts/       deploy.sh, voice.sh, check-links.mjs
+scripts/       deploy.sh, backup.sh, restore.sh, voice.sh, check-links.mjs
 ```
 
 ## Documentation
@@ -239,7 +239,7 @@ scripts/       deploy.sh, voice.sh, check-links.mjs
 | [docs/customization.md](docs/customization.md)                 | What users, server managers and admins can change                                                                                                     |
 | [docs/integrations.md](docs/integrations.md)                   | The machine ingress, webhook presets and templates, gateway bots, panels, schedules                                                                   |
 | [docs/agents.md](docs/agents.md)                               | The MCP server, approvals, run panels, the Claude Code hook and bot loop limits                                                                       |
-| [docs/voice.md](docs/voice.md)                                 | Voice channels: turning them on and off, the network they need, what they cost, how they are built                                                    |
+| [docs/voice.md](docs/voice.md)                                 | Voice channels, camera and screen sharing: turning them on and off, the network they need, what they cost, how they are built                         |
 | [CHANGELOG.md](CHANGELOG.md)                                   | What changed in each release, with migration notes                                                                                                    |
 | [examples/](examples/uptime-kuma.md)                           | [Uptime Kuma](examples/uptime-kuma.md), [echo bot](examples/echo-bot/README.md), [homelab bot](examples/homelab-bot/README.md), `post-from-script.sh` |
 | [apps/desktop/README.md](apps/desktop/README.md)               | Building, releasing and signing the desktop app                                                                                                       |
@@ -259,7 +259,7 @@ The installers aren't code-signed. On Windows, SmartScreen shows "Unknown publis
 - Unread counts don't scale with total messages in some data shapes. With 599,998 messages packed into a few busy channels, `GET /api/guilds` took 221 ms at p50. The analysis, an index I rejected, and a proposed counter design are in [docs/performance.md](docs/performance.md#unread-counts-analysis-only-not-fixed). It isn't fixed yet.
 - Presence can lag by up to a second (the batch window, `PRESENCE_BATCH_MS`). I haven't measured that end to end.
 - Messages aren't end-to-end encrypted, so the server can read them. What you're trusting in the host and in Tailscale's control plane is written up in the [trust model](docs/security/trust-model.md#what-we-trust-residual-risk).
-- There's no voice or video.
+- Voice, camera and screen sharing are optional and work only for people on the tailnet. They are not recorded and not end-to-end encrypted ([docs/voice.md](docs/voice.md)).
 - Embed images load straight from the sender's URL, so that image host sees readers' IP addresses ([NOTES](NOTES.md)).
 - The desktop installers are unsigned (see above).
 
@@ -269,7 +269,6 @@ The installers aren't code-signed. On Windows, SmartScreen shows "Unknown publis
 - A developer console and an OpenAPI description of the REST API.
 - ChatOps workflows.
 - Sandboxed scripting (webhook templates are data only today).
-- Voice and video.
 - Maintained unread counters, if the measured unread cost starts to matter.
 
 ## License
