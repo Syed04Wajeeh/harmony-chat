@@ -405,6 +405,38 @@ per user in each process and invalidated over Redis on a grant or revoke; a miss
 corrected within five minutes. `PERKS_DEFAULT=all` is the default because this is a friends
 server; set `PERKS_DEFAULT=none` (or a list) to restrict.
 
+## GIFs
+
+GIFs come from KLIPY, an outside service, and are off until an instance admin adds a key. Without a key
+no browser contacts KLIPY (except for GIFs sent before the key was removed).
+
+**The key is not a secret inside the instance.** KLIPY's integration rules want requests to come from
+each person's own browser, not through our server, and the key is part of the address of every
+request. `GET /api/gifs` therefore gives it to every signed-in person, and it is visible in their
+browser's developer tools. Someone who copies it can use up its hourly limit; it opens nothing in Harmony.
+Use it only for Harmony, and replace it at KLIPY if it is misused. It is never in a WebSocket
+frame, bots cannot read it, and only instance admins can change it.
+
+**What KLIPY sees.** Anyone who opens the picker sends KLIPY their IP address, what they search for,
+their browser's language and a `customer_id`. Anyone who merely has a chat with a GIF on screen loads
+the file from KLIPY, so it sees their IP address and that file, also if they never use the picker.
+Searches carry no cookies; files are ordinary image and video requests. Neither carries a referrer (the
+page sets the `same-origin` referrer policy), so KLIPY is not told this server's address. The `customer_id` is an HMAC of the user id with a random
+value kept in the database: the same for one person every time, and not traceable to a login or an id
+without that value. Harmony does not use KLIPY's share reports. A server that does not want this switches
+the GIFs module off; an instance leaves the key out, or sets `MODULES_DISABLED=gifs`.
+
+**What a message may point at.** A GIF is sent as data, so the server checks every address: `https`, one
+of three KLIPY media hosts, no port or credentials, and the right file ending. Anything else is
+`400`, and the client checks again before it loads a file. A crafted GIF cannot make other people's browsers
+contact a host of the sender's choosing. The title is text from KLIPY or from the sender: it is rendered as
+text only, and `<`, `>` and `@` are removed from the message text so it cannot mention anyone.
+
+**What the server does.** It never calls KLIPY and stores no media, so there is no SSRF surface and no
+change to `safeFetch`. The web client is served without a `Content-Security-Policy`, and the one in the desktop
+app covers only its bundled pages, so neither had to be opened for KLIPY. If a policy is added to the web
+client, it must allow `connect-src https://api.klipy.com` and `img-src` and `media-src` for the three media hosts.
+
 ## Custom CSS
 
 Users can opt in to their own stylesheet (Settings, Appearance, Advanced). It is applied only for

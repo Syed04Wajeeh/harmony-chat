@@ -79,7 +79,9 @@ The [agent control room](docs/agents.md#agent-control-room) shows every Claude C
 
 ### Modules
 
-Reactions, pins, search, uploads, polls, custom emoji and a coin flip are all modules. A module is a folder that registers routes, WebSocket frames, slash commands, migrations, message data and settings through a typed context. A test checks that the send path costs the same with and without them. Polls are the full example, with server code, tables and UI ([modules](docs/modules.md)).
+Reactions, pins, search, uploads, polls, GIFs, custom emoji and a coin flip are all modules. A module is a folder that registers routes, WebSocket frames, slash commands, migrations, message data and settings through a typed context. A test checks that the send path costs the same with and without them. Polls are the full example, with server code, tables and UI ([modules](docs/modules.md)).
+
+GIFs stay hidden until an instance admin adds a free KLIPY key under User settings, GIFs ([how, and what KLIPY gets to see](docs/modules.md#gifs)).
 
 ### Roles and permissions
 

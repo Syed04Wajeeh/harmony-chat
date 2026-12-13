@@ -4,6 +4,14 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Upgrading
+
+- **New tables for GIFs.** The `gifs` module adds three tables of its own (`gifs:0001_gifs`) and changes no existing one. Back up Postgres first, as always.
+
+### Added
+
+- **GIFs.** A GIF button next to the message box opens a picker with search, trending, categories and your favorites; one press sends. GIFs in a chat play by themselves, rest while off screen, keep their place while loading, and stay still with a play button when Reduce motion is on. They come from KLIPY and are off until an instance admin adds a key under User settings, GIFs; until then nobody else sees anything about them. Each person's browser talks to KLIPY directly. [How to turn them on](docs/modules.md#gifs), [what KLIPY sees](docs/security/trust-model.md#gifs).
+
 ### Changed
 
 - **Making a theme takes three choices.** Pick a look, pick a color, and adjust brightness, color strength and corners. The whole app shows the theme while you edit, the text stays readable without any settings, and there is an Undo and a "Surprise me". Themes are shared by link or code. The full color editor and contrast checker are under Advanced, and existing themes are unchanged.
