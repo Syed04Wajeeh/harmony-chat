@@ -1,4 +1,5 @@
 import type { ChannelSummary } from '@harmony/shared';
+import { useChannelPeople } from '../hooks/useChannelPeople.js';
 import { useLinger } from '../hooks/useLinger.js';
 import { useEffect, useState } from 'react';
 import { useIsDesktop, useMediaQuery } from '../hooks/useMediaQuery.js';
@@ -7,7 +8,9 @@ import { useApp } from '../store/store.js';
 import { useUi } from '../store/ui.js';
 import { Avatar } from './Avatar.js';
 import { AddMembersDialog } from './dialogs/AddMembersDialog.js';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from './Menu.js';
 import {
+  ChevronDownIcon,
   DashboardIcon,
   FeedIcon,
   HashIcon,
@@ -66,12 +69,46 @@ function ChannelBots({ channel }: { channel: ChannelSummary }) {
   );
 }
 
-export function ChannelHeader({ channel }: Props) {
-  const desktop = useIsDesktop();
+const FACES = 3;
+
+/** Opens and closes the member list. While it is closed, shows who is around. */
+function MembersButton({ channel, desktop }: { channel: ChannelSummary; desktop: boolean }) {
+  const users = useApp((state) => state.users);
   const drawer = useUi((state) => state.drawer);
   const setDrawer = useUi((state) => state.setDrawer);
   const membersOpen = useUi((state) => state.membersOpen);
   const setMembersOpen = useUi((state) => state.setMembersOpen);
+  const { ids, statusOf } = useChannelPeople(channel.guildId ?? '', channel.id);
+  const wide = useMediaQuery('(min-width: 1100px)');
+  const shown = desktop ? membersOpen : drawer === 'right';
+  const online = wide && !shown ? ids.filter((id) => statusOf(id) !== 'offline') : [];
+  return (
+    <button
+      className="icon-button members-button"
+      aria-label="Member list"
+      aria-pressed={shown}
+      title={shown ? 'Hide members' : 'Show members'}
+      onClick={() =>
+        desktop ? setMembersOpen(!membersOpen) : setDrawer(drawer === 'right' ? null : 'right')
+      }
+    >
+      {online.length > 0 && (
+        <span className="members-faces" aria-hidden="true">
+          {online.slice(0, FACES).flatMap((id) => {
+            const user = users[id];
+            return user ? [<Avatar key={id} user={user} size={28} />] : [];
+          })}
+          <span className="members-count">{online.length} online</span>
+        </span>
+      )}
+      <UsersIcon />
+    </button>
+  );
+}
+
+export function ChannelHeader({ channel }: Props) {
+  const desktop = useIsDesktop();
+  const setDrawer = useUi((state) => state.setDrawer);
   const channels = useApp((state) => state.channels);
   const [adding, setAdding] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -91,7 +128,10 @@ export function ChannelHeader({ channel }: Props) {
       sum + (c.id !== channel.id ? (c.kind === 'dm' ? c.unreadCount : c.mentionCount) : 0),
     0,
   );
-  const membersShown = desktop ? membersOpen : drawer === 'right';
+  const hasSettings = !isDm && (canEdit || canPermissions);
+  const canAdd = channel.isPrivate && channel.guildId !== null;
+  // A phone has no room for these buttons beside the name, so the name opens them.
+  const titleOpens = desktop ? null : canAdd ? 'menu' : hasSettings ? 'settings' : null;
 
   return (
     <header className="channel-header" data-harmony="channel-header">
@@ -125,6 +165,29 @@ export function ChannelHeader({ channel }: Props) {
             <h1>{channel.name}</h1>
           </>
         )}
+        {titleOpens && <ChevronDownIcon width={16} height={16} />}
+        {titleOpens === 'settings' && (
+          <button
+            className="channel-title-button"
+            aria-label="Channel settings"
+            onClick={() => setSettingsOpen(true)}
+          />
+        )}
+        {titleOpens === 'menu' && (
+          <Menu>
+            <MenuTrigger className="channel-title-button" aria-label="Channel menu" />
+            <MenuContent align="start">
+              <MenuItem icon={<UsersIcon />} onSelect={() => setAdding(true)}>
+                Add people
+              </MenuItem>
+              {hasSettings && (
+                <MenuItem icon={<SettingsIcon />} onSelect={() => setSettingsOpen(true)}>
+                  Channel settings
+                </MenuItem>
+              )}
+            </MenuContent>
+          </Menu>
+        )}
         {channel.topic && desktop && (
           <>
             <span className="channel-topic-divider" aria-hidden="true" />
@@ -138,16 +201,18 @@ export function ChannelHeader({ channel }: Props) {
       <div className="channel-actions">
         {channel.isPrivate && channel.guildId && (
           <>
-            <button
-              className="icon-button"
-              aria-label="Add people to channel"
-              onClick={() => setAdding(true)}
-            >
-              <span aria-hidden="true" className="icon-plus-user">
-                <UsersIcon />
-                <i>+</i>
-              </span>
-            </button>
+            {desktop && (
+              <button
+                className="icon-button"
+                aria-label="Add people to channel"
+                onClick={() => setAdding(true)}
+              >
+                <span aria-hidden="true" className="icon-plus-user">
+                  <UsersIcon />
+                  <i>+</i>
+                </span>
+              </button>
+            )}
             <AddMembersDialog
               channelId={channel.id}
               guildId={channel.guildId}
@@ -156,15 +221,17 @@ export function ChannelHeader({ channel }: Props) {
             />
           </>
         )}
-        {!isDm && (canEdit || canPermissions) && (
+        {hasSettings && (
           <>
-            <button
-              className="icon-button"
-              aria-label="Channel settings"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <SettingsIcon />
-            </button>
+            {desktop && (
+              <button
+                className="icon-button"
+                aria-label="Channel settings"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <SettingsIcon />
+              </button>
+            )}
             {settingsDialog && (
               <ChannelSettingsDialog
                 channel={channel}
@@ -177,20 +244,7 @@ export function ChannelHeader({ channel }: Props) {
           </>
         )}
         {hasMessages && <ChannelHeaderSlots channelId={channel.id} />}
-        {!isDm && hasMessages && (
-          <button
-            className="icon-button"
-            aria-label="Member list"
-            aria-pressed={membersShown}
-            onClick={() =>
-              desktop
-                ? setMembersOpen(!membersOpen)
-                : setDrawer(drawer === 'right' ? null : 'right')
-            }
-          >
-            <UsersIcon />
-          </button>
-        )}
+        {!isDm && hasMessages && <MembersButton channel={channel} desktop={desktop} />}
       </div>
     </header>
   );
