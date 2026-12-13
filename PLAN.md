@@ -37,7 +37,8 @@ Found on the untouched code (2026-12-13) and fixed:
 - **10 agent tests failed.** The main cause was a real bug: the agent daemon could not start on Windows. It can now. A second real bug showed full file paths on Windows panels. Three tests assumed faster timers than Windows has.
 - The integration tests now run in a Linux container with `scripts/test-linux.sh`.
 
-Open: this PC's Windows clock was 23 seconds fast, which makes time-based integration tests fail at random. The suites need one clean repeat after the clock is synced.
+- This PC's Windows clock was 23 seconds fast, which made time-based integration tests fail at random. With the clock synced they pass.
+- Repeating the suites then exposed a third real bug: a very quick click on **Approve** or **Deny** could be lost, and the agent waited until the timeout. Fixed, with a test.
 
 **You check:** one summary showing every suite passing, or a named reason for each test that cannot run on Windows.
 
