@@ -174,7 +174,7 @@ tailscale serve --bg --https=18470 http://127.0.0.1:8470
 
 Voice channels are optional and off. To add them, run `scripts/voice.sh on` and then `scripts/deploy.sh`; [docs/voice.md](docs/voice.md) has the details, including the one UDP port they use on your tailnet.
 
-To update later, run `scripts/deploy.sh`. It rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
+To update later, save the database with `scripts/backup.sh` and run `scripts/deploy.sh`; [docs/upgrading.md](docs/upgrading.md) has the steps and the way back. The script rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
 
 ## Local development
 
@@ -221,7 +221,7 @@ deploy/
 loadtest/      k6 scenarios, failover and cross-instance scripts, raw results
 examples/      echo bot, homelab operations bot, Uptime Kuma recipe, curl script for webhooks
 docs/          API, security, performance, modules, permissions, theming, screenshots
-scripts/       deploy.sh, voice.sh, check-links.mjs
+scripts/       deploy.sh, backup.sh, restore.sh, voice.sh, check-links.mjs
 ```
 
 ## Documentation

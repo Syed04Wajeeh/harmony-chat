@@ -6,7 +6,7 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ### Upgrading
 
-Back up Postgres first: the migrations run on start and only move forward.
+Back up Postgres first: the migrations run on start and only move forward. `scripts/backup.sh` does it; [Upgrading](docs/upgrading.md) has every step and the way back.
 
 - **New tables for GIFs.** The `gifs` module adds three tables of its own (`gifs:0001_gifs`) and changes no existing one.
 - **Profile looks (0027).** The migration adds two columns to `user_profiles`. If `PERKS_DEFAULT` is a list instead of `all`, add `profile_styles` to it to let everyone use looks.
@@ -19,6 +19,7 @@ Back up Postgres first: the migrations run on start and only move forward.
 - **Connect Claude Code with one line.** A button in a dashboard channel gives you a line to paste on the computer; it sets up the bot, the hook and the settings, and one command removes it all again. It replaces pasting about 100 lines of settings, which still works. [Guide](docs/agents.md#connect-a-computer).
 - **Answer Claude Code from Harmony.** When it asks for permission, the question is on its card with Approve and Deny, next to a field for notes to the agent or one of its helpers. The terminal still asks as well.
 - **GIFs.** A GIF button next to the message box opens a picker with search, trending, categories and your favorites; one press sends. GIFs in a chat play by themselves, rest while off screen, keep their place while loading, and stay still with a play button when Reduce motion is on. They come from KLIPY and are off until an instance admin adds a key under User settings, GIFs; until then nobody else sees anything about them. Each person's browser talks to KLIPY directly. [How to turn them on](docs/modules.md#gifs), [what KLIPY sees](docs/security/trust-model.md#gifs).
+- **Backup and restore.** `scripts/backup.sh` saves the database while Harmony runs, and `scripts/restore.sh` puts a backup back. [Upgrading](docs/upgrading.md).
 
 ### Changed
 
@@ -42,6 +43,7 @@ Back up Postgres first: the migrations run on start and only move forward.
 - **Short profile cards fill their window,** and text on a card's button is readable on any accent color.
 - **Channel types in Create channel are whole rows to tap,** with normal radio buttons on phones.
 - **Your own message no longer jumps when it is sent.** A follow-up message showed your name and picture again until the server confirmed it.
+- **Easier with a screen reader or voice control.** Letters in placeholder pictures are no longer read out, day lines in a chat are part of its list, and buttons are called what they show. Every screen is now checked automatically, in dark and light, on desktop and phone.
 - **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.
 - **The newest message stays in view when the keyboard opens.** The list sometimes stopped following and stayed where it was, behind the keyboard.
 - **The agent control room works on Windows.** `harmony-agentd` listens on a named pipe there; it used to fail with `EACCES`, so the hook fell back to direct mode. Files outside the working folder are now shortened on the panels on Windows too; they were shown with their full path.
