@@ -82,7 +82,7 @@
 .popover.profile {
   width: min(320px, calc(100vw - 32px));
   padding: 0;
-  overflow: hidden;
+  overflow: hidden auto;
   display: block;
 }
 
