@@ -491,7 +491,7 @@ button.sidebar-header:hover {
   background: var(--color-scrim);
   opacity: max(var(--pl, 0), var(--pr, 0));
   pointer-events: none;
-  transition: opacity var(--duration) var(--ease);
+  transition: opacity var(--duration-slow) var(--ease);
 }
 
 .drawer-layout[data-drawer] .drawer-backdrop {
@@ -506,7 +506,7 @@ button.sidebar-header:hover {
   display: flex;
   gap: var(--panel-gap);
   padding: calc(var(--sheet-inset) + env(safe-area-inset-top)) var(--sheet-inset) var(--sheet-inset);
-  transition: transform var(--duration) var(--ease);
+  transition: transform var(--duration-slow) var(--ease);
   will-change: transform;
   touch-action: pan-y;
 }

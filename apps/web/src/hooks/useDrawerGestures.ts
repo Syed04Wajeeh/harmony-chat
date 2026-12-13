@@ -7,8 +7,23 @@ const FLING_PX_PER_MS = 0.35;
 
 type Side = 'left' | 'right';
 
+/** Whether something under the finger uses sideways movement itself. */
+function takesSideways(target: EventTarget | null, root: HTMLElement): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest('input, textarea, select, [contenteditable], video, audio')) return true;
+  for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
+    if (
+      el.scrollWidth > el.clientWidth + 1 &&
+      ['auto', 'scroll'].includes(getComputedStyle(el).overflowX)
+    )
+      return true;
+  }
+  return false;
+}
+
 interface Drag {
-  side: Side;
+  /** null until the direction is known, for a swipe that starts away from the edges. */
+  side: Side | null;
   start: number;
   startY: number;
   from: number;
@@ -22,7 +37,8 @@ interface Drag {
 }
 
 /**
- * Edge-swipe to open and drag-to-close for the two drawers. The finger drives `--pl` / `--pr`
+ * Swipe to open and drag to close for the two drawers. A swipe may start anywhere that does not
+ * scroll sideways or take sideways drags itself. The finger drives `--pl` / `--pr`
  * (0 closed, 1 open) directly on the root, so no React renders happen during a drag. A gesture
  * that starts vertical is abandoned at once, leaving the browser to scroll.
  */
@@ -55,14 +71,15 @@ export function useDrawerGestures(
         side = 'left';
       } else if (rightEnabled && touch.clientX >= window.innerWidth - EDGE_PX) {
         side = 'right';
+      } else if (takesSideways(event.target, el) || !window.getSelection()?.isCollapsed) {
+        return;
       }
-      if (!side) return;
       drag = {
         side,
         start: touch.clientX,
         startY: touch.clientY,
         from,
-        width: widthOf(side),
+        width: side ? widthOf(side) : 0,
         horizontal: null,
         progress: from,
         lastX: touch.clientX,
@@ -83,10 +100,21 @@ export function useDrawerGestures(
           drag = null;
           return;
         }
+        if (!drag.side) {
+          if (dx < 0 && !rightEnabled) {
+            drag = null;
+            return;
+          }
+          drag.side = dx > 0 ? 'left' : 'right';
+          drag.width = widthOf(drag.side);
+          // Pull from here, not from where the finger first touched, so the drawer does not jump.
+          drag.start = touch.clientX;
+        }
         el.dataset.dragging = '';
       }
       // Dragging toward the screen edge the drawer lives on opens it.
-      const toward = drag.side === 'left' ? dx : -dx;
+      const moved = touch.clientX - drag.start;
+      const toward = drag.side === 'left' ? moved : -moved;
       drag.progress = Math.min(1, Math.max(0, drag.from + toward / drag.width));
       const elapsed = event.timeStamp - drag.lastTime;
       if (elapsed > 0) {
@@ -95,11 +123,11 @@ export function useDrawerGestures(
       }
       drag.lastX = touch.clientX;
       drag.lastTime = event.timeStamp;
-      el.style.setProperty(variable(drag.side), String(drag.progress));
+      if (drag.side) el.style.setProperty(variable(drag.side), String(drag.progress));
     };
 
     const onEnd = () => {
-      if (!drag?.horizontal) {
+      if (!drag?.horizontal || !drag.side) {
         drag = null;
         return;
       }
@@ -112,7 +140,7 @@ export function useDrawerGestures(
     };
 
     const onCancel = () => {
-      if (!drag?.horizontal) {
+      if (!drag?.horizontal || !drag.side) {
         drag = null;
         return;
       }
