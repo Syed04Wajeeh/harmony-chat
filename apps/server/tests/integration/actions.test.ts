@@ -260,6 +260,66 @@ describe('buttons', () => {
     expect(allowed.status).toBe(202);
   });
 
+  it('passes typed text to the bot, only for a button that asks for it, and keeps none', async () => {
+    const w = await world();
+    answer(() => ({ body: { type: 'message', content: 'noted', ephemeral: true } }));
+    const at = new Date().toISOString();
+    const published = await w.bot(`/api/channels/${w.channelId}/panels/agent`, {
+      method: 'PUT',
+      body: {
+        view: {
+          blocks: [
+            {
+              type: 'agent',
+              state: 'working',
+              headline: 'Fixing the login page',
+              project: 'shop',
+              startedAt: at,
+              controls: [{ id: 'pause', label: 'Pause' }],
+              note: {
+                id: 'note',
+                label: 'Send',
+                takesText: true,
+                placeholder: 'Send a note',
+                requiredPermission: 'manage_messages',
+              },
+            },
+          ],
+        },
+      },
+    });
+    expect(published.status).toBe(200);
+    const source = { panelId: (published.body as Panel).id };
+    const press = (login: string, actionId: string, text?: string) =>
+      w.click(login, { source, actionId, ...(text !== undefined && { text }) });
+
+    expect((await press(w.alice, 'note', 'hello')).body).toMatchObject({
+      code: 'missing_permission',
+    });
+    for (const [id, text] of [
+      ['note', undefined],
+      ['pause', 'hello'],
+    ] as const) {
+      const res = await press(w.owner, id, text);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: 'invalid_action_text' });
+    }
+    expect((await press(w.owner, 'note', 'x'.repeat(1001))).status).toBe(400);
+    expect(receiver.requests).toHaveLength(0);
+
+    const secret = `leave the tests alone ${uid()}`;
+    expect((await press(w.owner, 'note', secret)).status).toBe(202);
+    const [request] = await receiver.waitFor(1);
+    const payload = JSON.parse(request?.body ?? '{}') as ActionPayload;
+    expect(payload.action).toMatchObject({ id: 'note', text: secret });
+    const stored = await infra.db
+      .selectFrom('interactions')
+      .selectAll()
+      .where('id', '=', payload.id)
+      .executeTakeFirstOrThrow();
+    expect(JSON.stringify(stored)).not.toContain(secret);
+  });
+
   it('refuses a button that the current version of the panel no longer has', async () => {
     const w = await world();
     await w.bot(`/api/channels/${w.channelId}/panels/host`, {
