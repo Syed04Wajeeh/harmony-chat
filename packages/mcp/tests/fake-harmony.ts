@@ -81,6 +81,8 @@ export class FakeHarmony {
     headers?: Record<string, string>;
   }[] = [];
   refuseWebSocket = false;
+  /** Delays the reply to a new message: people can see and click it before its sender knows the id. */
+  sendReplyDelayMs = 0;
   /** Panels by `channelId/key`, as the server would keep them (latest view wins). */
   panels = new Map<
     string,
@@ -106,12 +108,20 @@ export class FakeHarmony {
           req,
           raw ? (JSON.parse(raw) as unknown) : undefined,
         );
-        res.writeHead(status, { 'content-type': 'application/json', ...headers });
-        res.end(status === 204 ? undefined : JSON.stringify(body));
+        const reply = () => {
+          res.writeHead(status, { 'content-type': 'application/json', ...headers });
+          res.end(status === 204 ? undefined : JSON.stringify(body));
+        };
+        const isSend =
+          req.method === 'POST' && /^\/api\/channels\/\d+\/messages$/.test(req.url ?? '');
+        if (isSend && this.sendReplyDelayMs > 0) setTimeout(reply, this.sendReplyDelayMs);
+        else reply();
       });
     });
     this.http.on('upgrade', (req, socket, head) => {
       this.wsHeaders.push(req.headers);
+      // A refused client may reset the connection; without a listener that ends the process.
+      socket.on('error', () => undefined);
       if (req.headers.authorization !== `Bot ${TOKEN}`) {
         socket.end('HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n');
         return;
@@ -250,6 +260,10 @@ export class FakeHarmony {
 
   get socketCount(): number {
     return this.subscribers.size;
+  }
+
+  isSubscribed(channelId: string): boolean {
+    return [...this.subscribers.values()].some((channelIds) => channelIds.has(channelId));
   }
 
   private store(channelId: string): Message[] {

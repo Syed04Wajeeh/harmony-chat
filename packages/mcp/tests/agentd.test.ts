@@ -138,6 +138,21 @@ describe('harmony-agentd', () => {
     await flush(d);
   }
 
+  /** The daemon listens in the steer channel and knows which message is its own status message. */
+  async function steerReady(d: Agentd): Promise<string> {
+    return until(() => {
+      const id = [...d.room.sessions.values()][0]?.statusMessageId;
+      return fake.isSubscribed('11') && id;
+    });
+  }
+  /** Waits until the daemon has acknowledged this many notes. */
+  const noted = (count: number) =>
+    until(
+      () =>
+        (fake.messages.get('11') ?? []).filter((m) => m.content.startsWith('Noted.')).length >=
+        count,
+    );
+
   it('shows a session panel and one panel per subagent, with what each is doing', async () => {
     const d = await start();
     await twoSubagents(d);
@@ -263,10 +278,23 @@ describe('harmony-agentd', () => {
     expect(asked.content).toContain('general-purpose');
     expect(asked.content).not.toContain('s3cret');
     const click = await fake.click({ messageId: asked.id }, 'approve', ADA);
-    expect(click).toMatchObject({ response: { type: 'message' } });
+    expect(JSON.stringify(click)).toContain('You approved');
     const result = permissionOf((await pending).output);
     expect(result?.permissionDecision).toBe('allow');
     expect(result?.permissionDecisionReason).toContain('Ada');
+  });
+
+  it('counts a click that arrives before the approval message is confirmed as sent', async () => {
+    const d = await start();
+    await twoSubagents(d);
+    fake.sendReplyDelayMs = 200;
+    const pending = d.handle(bash('git push', 'bbbbbbbb1'));
+    const asked = await until(() => [...(fake.messages.get('11') ?? [])].find((m) => m.components));
+    const click = await fake.click({ messageId: asked.id }, 'approve', ADA);
+    expect(JSON.stringify(click)).toContain('You approved');
+    expect(permissionOf((await pending).output)?.permissionDecision).toBe('allow');
+    const late = await fake.click({ messageId: asked.id }, 'deny', ADA);
+    expect(JSON.stringify(late)).toContain('no longer');
   });
 
   it('Pause holds tool calls until Resume, and gives up with a clear refusal', async () => {
@@ -304,13 +332,14 @@ describe('harmony-agentd', () => {
   it('delivers a person’s reply to the session message as context on the next tool result', async () => {
     const d = await start();
     await twoSubagents(d);
-    const status = await until(() =>
-      [...(fake.messages.get('11') ?? [])].find((m) => m.content.includes('session `sess1111`')),
-    );
+    const statusId = await steerReady(d);
+    const status = (fake.messages.get('11') ?? []).find((m) => m.id === statusId);
+    if (!status) throw new Error('no status message');
+    expect(status.content).toContain('session `sess1111`');
     fake.post('11', ADA, 'please keep the diff small', {
       replyTo: { id: status.id, authorId: status.author.id, contentPreview: '', deleted: false },
     });
-    await sleep(100);
+    await noted(1);
     const out = permissionOf(
       (await d.handle(ev({ hook_event_name: 'PostToolUse', tool_name: 'Bash' }))).output,
     );
@@ -327,10 +356,12 @@ describe('harmony-agentd', () => {
   it('a mention with a subagent id steers that subagent only; bots and strangers are ignored', async () => {
     const d = await start({ HARMONY_STEER_USERS: 'ada@example.com' });
     await twoSubagents(d);
-    fake.post('11', ADA, '<@900> dddddddd skip the migration');
+    await steerReady(d);
     fake.post('11', BEN, '<@900> bbbbbbbb ben is not on the list');
     fake.post('11', OTHER_BOT, '<@900> bbbbbbbb a bot talking');
-    await sleep(120);
+    // Last, so its acknowledgement means the two above were handled.
+    fake.post('11', ADA, '<@900> dddddddd skip the migration');
+    await noted(1);
     const toD = permissionOf(
       (
         await d.handle(
@@ -361,17 +392,16 @@ describe('harmony-agentd', () => {
   it('delivers notes at UserPromptSubmit and, once, at Stop', async () => {
     const d = await start();
     await d.handle(ev({ hook_event_name: 'SessionStart' }));
-    await until(() => fake.socketCount === 1);
-    await sleep(150);
+    await steerReady(d);
     fake.post('11', ADA, '<@900> remember the changelog');
-    await sleep(100);
+    await noted(1);
     const stop = permissionOf(
       (await d.handle(ev({ hook_event_name: 'Stop', stop_hook_active: false }))).output,
     );
     expect(stop?.hookEventName).toBe('Stop');
     expect(stop?.additionalContext).toContain('remember the changelog');
     fake.post('11', ADA, '<@900> and the docs');
-    await sleep(100);
+    await noted(2);
     expect(
       (await d.handle(ev({ hook_event_name: 'Stop', stop_hook_active: true }))).output,
     ).toBeUndefined();

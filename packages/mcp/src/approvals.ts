@@ -81,6 +81,8 @@ function resolvedContent(
  */
 export class Approvals {
   private readonly pending = new Map<string, Pending>();
+  /** Approval messages being sent: people can click one before we learn its id. */
+  private readonly sending = new Set<Promise<void>>();
 
   constructor(private readonly client: HarmonyClient) {}
 
@@ -93,6 +95,13 @@ export class Approvals {
     hooks: { cancelledBy?: () => Person | undefined } = {},
   ): Promise<ApprovalResult> {
     const release = await this.client.holdGateway();
+    let sent = () => {};
+    const sending = new Promise<void>((resolve) => (sent = resolve));
+    this.sending.add(sending);
+    const doneSending = () => {
+      this.sending.delete(sending);
+      sent();
+    };
     try {
       const content = request.allowMassMentions
         ? approvalContent(request)
@@ -140,6 +149,7 @@ export class Approvals {
         if (request.signal?.aborted) onAbort();
         else request.signal?.addEventListener('abort', onAbort);
         this.pending.set(message.id, { decide: (decision, by) => finish(decision, by) });
+        doneSending();
       });
 
       const at = new Date().toISOString();
@@ -166,12 +176,18 @@ export class Approvals {
       }
       return result;
     } finally {
+      doneSending();
       release();
     }
   }
 
   /** A click on an approval message; the server already checked the permission. */
-  handleAction(messageId: string, actionId: string, user: Person): InteractionAnswer {
+  async handleAction(
+    messageId: string,
+    actionId: string,
+    user: Person,
+  ): Promise<InteractionAnswer> {
+    if (!this.pending.has(messageId)) await Promise.all(this.sending);
     const entry = this.pending.get(messageId);
     if (!entry || (actionId !== APPROVE && actionId !== DENY)) {
       return {
