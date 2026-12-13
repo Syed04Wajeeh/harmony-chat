@@ -18,6 +18,9 @@ x-app-instance-env: &app-instance-env
   UPLOAD_MAX_BYTES_PERK: ${UPLOAD_MAX_BYTES_PERK:-52428800}
   PERKS_DEFAULT: ${PERKS_DEFAULT:-all}
   EMOJI_MAX_PER_GUILD: ${EMOJI_MAX_PER_GUILD:-50}
+  # Voice is installed when COMPOSE_PROFILES in .env contains `voice`; see docs/voice.md.
+  VOICE: ${COMPOSE_PROFILES:-}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
 
 # Images are pinned and upgraded deliberately; opt out of host-level auto-updaters.
 x-no-auto-update: &no-auto-update
@@ -132,6 +135,54 @@ services:
         limits:
           cpus: '1'
           memory: 256M
+    networks: [harmony_internal]
+
+  # Voice (docs/voice.md). Not started unless COMPOSE_PROFILES contains `voice`. The UDP port is the
+  # only thing in this file that is published beyond loopback: it carries the audio, which Tailscale
+  # Serve cannot, and is bound to the server's Tailscale address. Signalling and the admin API
+  # (7880) stay on the internal network; nginx passes on only the join endpoint.
+  livekit:
+    image: livekit/livekit-server:v1.14.0
+    profiles: [voice]
+    labels: *no-auto-update
+    restart: unless-stopped
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          udp_port: ${VOICE_PORT:-7882}
+          tcp_port: 0
+          use_external_ip: false
+          node_ip: ${VOICE_ADDRESS:-127.0.0.1}
+        turn:
+          enabled: false
+        room:
+          auto_create: false
+          enabled_codecs:
+            - mime: audio/opus
+            - mime: audio/red
+        keys:
+          harmony: "${LIVEKIT_API_SECRET:-}"
+        webhook:
+          api_key: harmony
+          urls:
+            - http://app1:8080/api/voice/webhook
+            - http://app2:8080/api/voice/webhook
+        logging:
+          level: warn
+    ports:
+      - '${VOICE_ADDRESS:-127.0.0.1}:${VOICE_PORT:-7882}:${VOICE_PORT:-7882}/udp'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:7880/']
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 512M
     networks: [harmony_internal]
 
   nginx:
