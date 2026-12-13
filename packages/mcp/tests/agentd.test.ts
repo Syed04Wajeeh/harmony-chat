@@ -3,7 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { PanelView } from '@harmony/shared';
+import { PanelView, type AgentBlock } from '@harmony/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { callDaemon, ensureDaemon, trimEvent, viaDaemon } from '../src/agentd-client.js';
 import { resolveToken, socketPath } from '../src/agentd-config.js';
@@ -110,7 +110,18 @@ describe('harmony-agentd', () => {
   const panelView = (key: string) => fake.panels.get(`12/${key}`)?.view as PanelView | undefined;
   const text = (view: PanelView | undefined) => JSON.stringify(view ?? {});
   const sessionPanelKey = 'cc-sess1111';
-  const agentPanels = () => [...fake.panels.keys()].filter((k) => k.startsWith('12/ag-'));
+  /** The session's card as the server would accept it: the view is checked against the schema. */
+  const card = (): AgentBlock => {
+    const block = PanelView.parse(panelView(sessionPanelKey)).blocks[0];
+    if (block?.type !== 'agent') throw new Error('no agent card');
+    return block;
+  };
+  const helper = (name: string) => card().helpers?.find((row) => row.name === name);
+  const onCard = (
+    actionId: string,
+    user = ADA,
+    options: { text?: string; timeoutMs?: number } = {},
+  ) => fake.click({ panelKey: sessionPanelKey, channelId: '12' }, actionId, user, options);
   const flush = async (d: Agentd) => {
     await sleep(30);
     await d.sync.flush();
@@ -153,7 +164,7 @@ describe('harmony-agentd', () => {
         count,
     );
 
-  it('shows a session panel and one panel per subagent, with what each is doing', async () => {
+  it('shows one card per session, with its helpers and what each is doing', async () => {
     const d = await start();
     await twoSubagents(d);
     await d.handle(bash('pnpm test:unit', 'bbbbbbbb1'));
@@ -167,15 +178,13 @@ describe('harmony-agentd', () => {
       }),
     );
     await flush(d);
-    const session = text(panelView(sessionPanelKey));
-    expect(session).toContain('Claude Code: shop');
-    expect(session).toContain('2 running');
-    expect(session).toContain('B+C worker');
-    expect(agentPanels()).toHaveLength(2);
-    const b = text(panelView('ag-sess1111-bbbbbbbb'));
-    expect(b).toContain('Subagent: B+C worker');
-    expect(b).toContain('Bash: pnpm test:unit');
-    expect(text(panelView('ag-sess1111-dddddddd'))).toContain('Edit apps/server/src/x.ts');
+    expect(fake.panels.size).toBe(1);
+    expect(card()).toMatchObject({ state: 'working', project: 'shop' });
+    expect(helper('B+C worker')).toMatchObject({
+      state: 'working',
+      doing: 'Running pnpm test:unit',
+    });
+    expect(helper('D worker')?.doing).toBe('Editing apps/server/src/x.ts');
 
     await d.handle(
       ev({
@@ -186,11 +195,29 @@ describe('harmony-agentd', () => {
       }),
     );
     await flush(d);
-    const done = text(panelView('ag-sess1111-bbbbbbbb'));
-    expect(done).toContain('Done');
-    expect(done).toContain('all green');
-    expect(done).not.toContain('"actions"');
-    expect(text(panelView(sessionPanelKey))).toContain('1 running');
+    const done = helper('B+C worker');
+    expect(done).toMatchObject({ state: 'done', result: 'all green / Done with B and C.' });
+    expect(done?.controls).toBeUndefined();
+    expect(done?.note).toBeUndefined();
+  });
+
+  it('leads with what the person asked only when that is allowed', async () => {
+    const prompt = ev({ hook_event_name: 'UserPromptSubmit', prompt: 'fix the login page' });
+    const d = await start();
+    await d.handle(prompt);
+    await flush(d);
+    expect(text(panelView(sessionPanelKey))).not.toContain('login page');
+    await d.close();
+    const open = await start({ HARMONY_HOOK_INCLUDE_TEXT: '1' });
+    await open.handle(prompt);
+    await flush(open);
+    expect(card().headline).toBe('fix the login page');
+    await open.handle(
+      ev({ hook_event_name: 'Stop', last_assistant_message: 'The button fits now.' }),
+    );
+    await flush(open);
+    expect(card()).toMatchObject({ state: 'done', result: 'The button fits now.' });
+    expect(card().controls).toBeUndefined();
   });
 
   it('never puts secrets or file contents on a panel', async () => {
@@ -201,7 +228,7 @@ describe('harmony-agentd', () => {
     );
     await d.handle(bash('cat .env', 'dddddddd1'));
     await flush(d);
-    expect(text(panelView('ag-sess1111-dddddddd'))).toContain('command withheld');
+    expect(helper('D worker')?.doing).toContain('command withheld');
     await d.handle(
       ev({
         hook_event_name: 'SubagentStop',
@@ -216,19 +243,13 @@ describe('harmony-agentd', () => {
     expect(all).not.toContain('sk-ant');
   });
 
-  it('Stop on one subagent denies its next call and leaves the other alone', async () => {
+  it('Stop on one helper denies its next call and leaves the other alone', async () => {
     const d = await start();
     await twoSubagents(d);
-    const view = panelView('ag-sess1111-bbbbbbbb');
-    const button = JSON.stringify(view);
-    expect(button).toContain('"requiredPermission":"manage_messages"');
-    expect(button).toContain('"confirm"');
-
-    const answer = await fake.click(
-      { panelKey: 'ag-sess1111-bbbbbbbb', channelId: '12' },
-      'stop',
-      ADA,
-    );
+    const stop = helper('B+C worker')?.controls?.[0];
+    expect(stop).toMatchObject({ requiredPermission: 'manage_messages' });
+    expect(stop?.confirm).toBeDefined();
+    const answer = await onCard(stop?.id ?? '');
     expect(answer).toMatchObject({ response: { type: 'message', ephemeral: true } });
 
     const denied = permissionOf((await d.handle(bash('ls', 'bbbbbbbb1'))).output);
@@ -243,7 +264,157 @@ describe('harmony-agentd', () => {
     );
     expect(end).toEqual({});
     await flush(d);
-    expect(text(panelView('ag-sess1111-bbbbbbbb'))).toContain('Stopped');
+    expect(helper('B+C worker')?.state).toBe('ended');
+  });
+
+  describe('questions on the card', () => {
+    const ask = (command: string, extra: Partial<ControlEvent> = {}) =>
+      ev({
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'Bash',
+        tool_input: { command, description: 'Run the checkout tests' },
+        ...extra,
+      });
+    const asked = (count = 1) =>
+      until(() => {
+        try {
+          const requests = card().requests ?? [];
+          return requests.length === count && requests;
+        } catch {
+          return undefined;
+        }
+      });
+    const answerOf = (output: string | undefined) =>
+      (
+        JSON.parse(output ?? '{}') as {
+          hookSpecificOutput?: { hookEventName: string; decision: Record<string, string> };
+        }
+      ).hookSpecificOutput;
+    /** No chat channel at all: what the Connect page sets up. */
+    const cardOnly = { HARMONY_AGENT_CHANNEL: '', HARMONY_STEER_CHANNEL: '' };
+
+    it('Approve answers the question the terminal is asking', async () => {
+      const d = await start(cardOnly);
+      await twoSubagents(d);
+      const pending = d.handle(ask('pnpm test checkout', { agent_id: 'bbbbbbbb1' }));
+      const [request] = await asked();
+      expect(card()).toMatchObject({
+        state: 'needs_you',
+        headline: 'Wants to run the checkout tests',
+      });
+      expect(request).toMatchObject({ by: 'B+C worker', command: 'pnpm test checkout' });
+      expect(helper('B+C worker')).toMatchObject({ state: 'needs_you', doing: 'Waiting for you' });
+      await onCard(request?.buttons[0]?.id ?? '');
+      expect(answerOf((await pending).output)).toEqual({
+        hookEventName: 'PermissionRequest',
+        decision: { behavior: 'allow' },
+      });
+      expect(fake.messages.size).toBe(0);
+      const late = await onCard(request?.buttons[0]?.id ?? '');
+      expect(JSON.stringify(late)).toContain('already answered');
+    });
+
+    it('a click only ever decides the request it was made for', async () => {
+      const d = await start(cardOnly);
+      const first = d.handle(ask('rm -rf build'));
+      const [one] = await asked();
+      await onCard(one?.buttons[1]?.id ?? '');
+      expect(answerOf((await first).output)?.decision.behavior).toBe('deny');
+      await asked(0);
+      const second = d.handle(ask('rm -rf /'));
+      const [two] = await asked();
+      expect(two?.buttons[0]?.id).not.toBe(one?.buttons[0]?.id);
+      await onCard(one?.buttons[0]?.id ?? '');
+      await flush(d);
+      expect(card().requests).toHaveLength(1);
+      await onCard(two?.buttons[1]?.id ?? '');
+      await second;
+    });
+
+    it('shows several questions at once', async () => {
+      const d = await start(cardOnly);
+      const all = [d.handle(ask('one')), d.handle(ask('two'))];
+      const requests = await asked(2);
+      expect(card().headline).toBe('2 things need your OK');
+      for (const request of requests) await onCard(request.buttons[0]?.id ?? '');
+      await Promise.all(all);
+    });
+
+    it('takes the question back when it was answered in the terminal', async () => {
+      const d = await start(cardOnly);
+      const gone = new AbortController();
+      const closed = d.handle(ask('a'), undefined, gone.signal);
+      await asked();
+      gone.abort();
+      expect(await closed).toEqual({});
+      await asked(0);
+
+      const ran = d.handle(ask('b'));
+      await asked();
+      await d.handle(
+        ev({
+          hook_event_name: 'PostToolUse',
+          tool_name: 'Bash',
+          tool_input: { command: 'b', description: 'Run the checkout tests' },
+        }),
+      );
+      expect(await ran).toEqual({});
+      await asked(0);
+      const turnOver = d.handle(ask('c'));
+      await asked();
+      await d.handle(ev({ hook_event_name: 'Stop' }));
+      expect(await turnOver).toEqual({});
+      await flush(d);
+      expect(card().state).toBe('done');
+      expect(card().requests).toBeUndefined();
+    });
+
+    it('a question that is more than yes or no sends people to the terminal', async () => {
+      const d = await start(cardOnly);
+      const out = await d.handle(
+        ev({ hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion' }),
+      );
+      expect(out).toEqual({});
+      await flush(d);
+      expect(card()).toMatchObject({
+        state: 'needs_you',
+        headline: 'Has a question for you in the terminal',
+      });
+    });
+
+    it('the approval channel and the card ask together and the first answer wins', async () => {
+      const d = await start();
+      const pending = d.handle(ask('git push'));
+      const message = await until(() => (fake.messages.get('11') ?? []).find((m) => m.components));
+      const [request] = await asked();
+      await onCard(request?.buttons[0]?.id ?? '');
+      expect(answerOf((await pending).output)?.decision.behavior).toBe('allow');
+      await until(() =>
+        (fake.messages.get('11') ?? []).find(
+          (m) => m.id === message.id && !m.components && m.content.includes('Approved'),
+        ),
+      );
+    });
+  });
+
+  it('delivers a note typed on the card to the session or to one helper', async () => {
+    const d = await start({ HARMONY_STEER_CHANNEL: '', HARMONY_STEER_USERS: 'ada@example.com' });
+    await twoSubagents(d);
+    await onCard(card().note?.id ?? '', ADA, { text: 'keep it small' });
+    await onCard(helper('D worker')?.note?.id ?? '', ADA, { text: 'skip the migration' });
+    const refused = await onCard(card().note?.id ?? '', BEN, { text: 'hello' });
+    expect(JSON.stringify(refused)).toContain('not on the list');
+    const result = (agent?: string) =>
+      d.handle(
+        ev({
+          hook_event_name: 'PostToolUse',
+          tool_name: 'Bash',
+          ...(agent && { agent_id: agent }),
+        }),
+      );
+    expect((await result()).output).toContain('keep it small');
+    expect((await result('dddddddd1')).output).toContain('skip the migration');
+    expect((await result('bbbbbbbb1')).output).toBeUndefined();
   });
 
   it('Stop on the session denies the main agent and every subagent, and aborts a pending approval', async () => {
@@ -309,8 +480,8 @@ describe('harmony-agentd', () => {
     expect(settled).toBe(false);
     expect(acked).toBe(1);
     await flush(d);
-    expect(text(panelView(sessionPanelKey))).toContain('Paused');
-    expect(text(panelView(sessionPanelKey))).toContain('"Resume"');
+    expect(card().state).toBe('paused');
+    expect(card().controls?.[0]?.label).toBe('Resume');
     await fake.click({ panelKey: sessionPanelKey, channelId: '12' }, 'resume', ADA);
     expect((await held).output).toBeUndefined();
 
@@ -411,7 +582,7 @@ describe('harmony-agentd', () => {
     expect(prompt?.additionalContext).toContain('and the docs');
   });
 
-  it('keeps a long orchestrator run under the panel limit by pruning finished subagents', async () => {
+  it('keeps the newest finished helpers on the card and only counts the rest', async () => {
     const d = await start({ HARMONY_AGENTD_KEEP_FINISHED: '3' });
     await d.handle(ev({ hook_event_name: 'SessionStart' }));
     for (let i = 0; i < 25; i += 1) {
@@ -420,39 +591,30 @@ describe('harmony-agentd', () => {
       await d.handle(
         ev({ hook_event_name: 'SubagentStart', agent_id: id, agent_type: 'general-purpose' }),
       );
-      await d.handle(bash('ls', id));
       await d.handle(
-        ev({
-          hook_event_name: 'SubagentStop',
-          agent_id: id,
-          agent_type: 'general-purpose',
-          last_assistant_message: 'ok',
-        }),
+        ev({ hook_event_name: 'SubagentStop', agent_id: id, agent_type: 'general-purpose' }),
       );
       await sleep(5);
     }
     await flush(d);
-    // Old panels are deleted one by one behind the writes; how long that takes depends on the machine.
-    await until(() => agentPanels().length <= 3);
-    expect(fake.panels.size).toBeLessThanOrEqual(20);
-    expect(text(panelView(sessionPanelKey))).toContain('25 done');
+    expect(fake.panels.size).toBe(1);
+    expect(card().helpers?.map((row) => row.name)).toEqual(['worker 24', 'worker 23', 'worker 22']);
+    expect(card().facts).toContainEqual({ key: 'Earlier helpers', value: '22' });
   });
 
-  it('makes room when the channel is full of other panels', async () => {
-    fake.panelLimit = 3;
+  it('makes room when the channel is full of older cards', async () => {
+    fake.panelLimit = 2;
     try {
-      const d = await start({ HARMONY_AGENTD_KEEP_FINISHED: '10' });
-      await d.handle(ev({ hook_event_name: 'SessionStart' }));
-      for (let i = 0; i < 6; i += 1) {
-        const id = `agent${String(i)}xxxxx`;
-        await d.handle(ev({ hook_event_name: 'SubagentStart', agent_id: id, agent_type: 't' }));
-        await d.handle(ev({ hook_event_name: 'SubagentStop', agent_id: id, agent_type: 't' }));
-        await sleep(30);
+      const d = await start();
+      for (const session_id of ['aaaaaaaa-1', 'bbbbbbbb-2', 'cccccccc-3']) {
+        await d.handle({ session_id, hook_event_name: 'SessionStart' });
+        if (!session_id.startsWith('c')) {
+          await d.handle({ session_id, hook_event_name: 'SessionEnd' });
+        }
+        await flush(d);
       }
-      await flush(d);
-      await sleep(100);
-      expect(fake.panels.size).toBeLessThanOrEqual(3);
-      expect(fake.panels.has(`12/${sessionPanelKey}`)).toBe(true);
+      await until(() => fake.panels.has('12/cc-cccccccc'));
+      expect([...fake.panels.keys()].sort()).toEqual(['12/cc-bbbbbbbb', '12/cc-cccccccc']);
     } finally {
       fake.panelLimit = 20;
     }
@@ -468,7 +630,7 @@ describe('harmony-agentd', () => {
     await d.handle(ev({ hook_event_name: 'SessionEnd', reason: 'other' }));
     await until(() => fake.socketCount === 0, 4000);
     await flush(d);
-    expect(text(panelView(sessionPanelKey))).toContain('Ended');
+    expect(card().state).toBe('ended');
   });
 
   describe('over the socket', () => {

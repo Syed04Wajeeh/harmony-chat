@@ -310,6 +310,8 @@ export async function viaDaemon(
   if (result.reply?.ok) {
     return { handled: true, ...(result.reply.output && { stdout: result.reply.output }) };
   }
+  // No answer to a permission request is an answer: the terminal's own question stands.
+  if (result.lostAfterAck && raw.hook_event_name === 'PermissionRequest') return { handled: true };
   if (result.lostAfterAck && raw.hook_event_name === 'PreToolUse') {
     // The daemon was holding this call (an approval, a pause) and vanished: Claude Code's own prompt.
     return {

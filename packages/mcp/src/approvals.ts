@@ -1,4 +1,4 @@
-import type { InteractionPayload } from '@harmony/shared';
+import type { Button, InteractionPayload } from '@harmony/shared';
 import type { HarmonyClient, InteractionAnswer } from './client.js';
 import { defuseMassMentions } from './format.js';
 import { stamp, type Person } from './runs.js';
@@ -7,7 +7,8 @@ export type Risk = 'low' | 'medium' | 'high';
 export type Decision = 'approved' | 'denied' | 'timeout' | 'cancelled';
 
 export interface ApprovalRequest {
-  channelId: string;
+  /** Where the approval message goes; unset: none is posted and `waiting` is the only way in. */
+  channelId?: string | undefined;
   title: string;
   details: string;
   risk: Risk;
@@ -22,15 +23,15 @@ export interface ApprovalResult {
   decision: Decision;
   by: Person | null;
   at: string;
-  messageId: string;
-  channelId: string;
+  messageId: string | undefined;
+  channelId: string | undefined;
   /** Set when the message could not be updated after the decision. */
   warning?: string;
   /** Who cancelled, when the decision is `cancelled` because a person cancelled the run. */
   cancelledBy?: Person | undefined;
 }
 
-interface Pending {
+export interface Pending {
   decide: (decision: 'approved' | 'denied', by: Person) => boolean;
 }
 
@@ -38,6 +39,35 @@ const RISK_LABEL: Record<Risk, string> = { low: 'Low', medium: 'Medium', high: '
 
 export const APPROVE = 'approve';
 export const DENY = 'deny';
+
+/** Approve and Deny; the ids differ where one view can hold several requests. */
+export function approvalButtons(
+  request: Pick<ApprovalRequest, 'risk' | 'requiredPermission' | 'title'>,
+  approveId: string,
+  denyId: string,
+): [Button, Button] {
+  return [
+    {
+      id: approveId,
+      label: 'Approve',
+      style: 'primary',
+      requiredPermission: request.requiredPermission,
+      ...(request.risk === 'high' && {
+        confirm: {
+          title: 'Approve a high-risk action?',
+          body: request.title.slice(0, 400),
+          confirmLabel: 'Approve',
+        },
+      }),
+    },
+    {
+      id: denyId,
+      label: 'Deny',
+      style: 'danger',
+      requiredPermission: request.requiredPermission,
+    },
+  ];
+}
 
 /** The approval message as first posted. */
 export function approvalContent(request: ApprovalRequest): string {
@@ -92,7 +122,11 @@ export class Approvals {
 
   async request(
     request: ApprovalRequest,
-    hooks: { cancelledBy?: () => Person | undefined } = {},
+    hooks: {
+      cancelledBy?: () => Person | undefined;
+      /** Told how to decide from elsewhere; the first decision wins. */
+      waiting?: (decide: Pending['decide']) => void;
+    } = {},
   ): Promise<ApprovalResult> {
     const release = await this.client.holdGateway();
     let sent = () => {};
@@ -106,32 +140,13 @@ export class Approvals {
       const content = request.allowMassMentions
         ? approvalContent(request)
         : defuseMassMentions(approvalContent(request));
-      const message = await this.client.sendMessage(request.channelId, {
-        content,
-        components: {
-          buttons: [
-            {
-              id: APPROVE,
-              label: 'Approve',
-              style: 'primary',
-              requiredPermission: request.requiredPermission,
-              ...(request.risk === 'high' && {
-                confirm: {
-                  title: 'Approve a high-risk action?',
-                  body: request.title.slice(0, 400),
-                  confirmLabel: 'Approve',
-                },
-              }),
-            },
-            {
-              id: DENY,
-              label: 'Deny',
-              style: 'danger',
-              requiredPermission: request.requiredPermission,
-            },
-          ],
-        },
-      });
+      const message =
+        request.channelId === undefined
+          ? undefined
+          : await this.client.sendMessage(request.channelId, {
+              content,
+              components: { buttons: approvalButtons(request, APPROVE, DENY) },
+            });
 
       const outcome = await new Promise<{ decision: Decision; by: Person | null }>((resolve) => {
         let done = false;
@@ -140,7 +155,7 @@ export class Approvals {
           done = true;
           clearTimeout(timer);
           request.signal?.removeEventListener('abort', onAbort);
-          this.pending.delete(message.id);
+          if (message) this.pending.delete(message.id);
           resolve({ decision, by });
           return true;
         };
@@ -148,7 +163,8 @@ export class Approvals {
         const onAbort = () => finish('cancelled', null);
         if (request.signal?.aborted) onAbort();
         else request.signal?.addEventListener('abort', onAbort);
-        this.pending.set(message.id, { decide: (decision, by) => finish(decision, by) });
+        if (message) this.pending.set(message.id, { decide: finish });
+        if (!done) hooks.waiting?.(finish);
         doneSending();
       });
 
@@ -157,10 +173,11 @@ export class Approvals {
         decision: outcome.decision,
         by: outcome.by,
         at,
-        messageId: message.id,
+        messageId: message?.id,
         channelId: request.channelId,
         cancelledBy: hooks.cancelledBy?.(),
       };
+      if (!message) return result;
       try {
         await this.client.editMessage(
           message.id,

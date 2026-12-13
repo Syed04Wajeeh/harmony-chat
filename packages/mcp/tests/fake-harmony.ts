@@ -205,7 +205,7 @@ export class FakeHarmony {
     target: { messageId: string } | { panelKey: string; channelId: string },
     actionId: string,
     user: FakeUser = ADA,
-    timeoutMs = 2000,
+    options: { text?: string; timeoutMs?: number } = {},
   ): Promise<{ unreachable: true } | { timeout: true } | { response: Record<string, unknown> }> {
     const sockets = [...this.subscribers.keys()].filter((ws) => ws.readyState === ws.OPEN);
     const ws = sockets.at(-1);
@@ -218,6 +218,7 @@ export class FakeHarmony {
       type: 'action',
       action: {
         id: actionId,
+        ...(options.text !== undefined && { text: options.text }),
         source:
           'messageId' in target
             ? { kind: 'message', messageId: target.messageId }
@@ -233,7 +234,7 @@ export class FakeHarmony {
       const timer = setTimeout(() => {
         this.interactionWaiters.delete(id);
         resolve({ timeout: true });
-      }, timeoutMs);
+      }, options.timeoutMs ?? 2000);
       this.interactionWaiters.set(id, (response) => {
         clearTimeout(timer);
         resolve({ response: response as Record<string, unknown> });

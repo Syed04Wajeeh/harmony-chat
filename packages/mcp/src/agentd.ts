@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
   closeSync,
@@ -19,7 +20,7 @@ import {
   type DaemonPaths,
 } from './agentd-config.js';
 import { callDaemon, type AgentdReply, type AgentdRequest } from './agentd-client.js';
-import { Approvals, personOf } from './approvals.js';
+import { Approvals, personOf, type ApprovalResult } from './approvals.js';
 import { HarmonyClient, type InteractionAnswer } from './client.js';
 import { ConfigError } from './config.js';
 import {
@@ -28,22 +29,23 @@ import {
   sessionStatus,
   type Agent,
   type ControlEvent,
+  type PendingRequest,
   type Person,
   type Session,
 } from './control.js';
 import {
+  NOTE_BUTTON,
   PAUSE_BUTTON,
   RESUME_BUTTON,
   STOP_BUTTON,
-  agentKey,
-  renderAgent,
   renderSession,
   sessionKey,
+  type ViewOptions,
 } from './control-view.js';
 import { defuseMassMentions } from './format.js';
 import { needsApproval, preToolUseOutput, subjectOf, type HookInput } from './hook.js';
 import { PanelSync } from './panel-sync.js';
-import { clip, describeActivity, oneLine, redact } from './redact.js';
+import { clip, describeDoing, describeWish, isShell, oneLine, redact } from './redact.js';
 import { ChannelResolver } from './tools.js';
 
 export interface AgentdConfig {
@@ -122,7 +124,7 @@ export function loadAgentdConfig(env: Record<string, string | undefined>): Agent
     ),
     panelGapMs: intFrom(env.HARMONY_AGENTD_PANEL_GAP_MS, 150, 'HARMONY_AGENTD_PANEL_GAP_MS', 0),
     keepFinished: intFrom(env.HARMONY_AGENTD_KEEP_FINISHED, 10, 'HARMONY_AGENTD_KEEP_FINISHED', 0),
-    keepEndedSessions: intFrom(env.HARMONY_AGENTD_KEEP_ENDED, 2, 'HARMONY_AGENTD_KEEP_ENDED', 0),
+    keepEndedSessions: intFrom(env.HARMONY_AGENTD_KEEP_ENDED, 8, 'HARMONY_AGENTD_KEEP_ENDED', 0),
     summaryLines: intFrom(env.HARMONY_AGENTD_SUMMARY_LINES, 2, 'HARMONY_AGENTD_SUMMARY_LINES', 0),
     includeText: env.HARMONY_HOOK_INCLUDE_TEXT === '1',
     tickMs: intFrom(env.HARMONY_AGENTD_TICK_MS, 30_000, 'HARMONY_AGENTD_TICK_MS', 10),
@@ -131,6 +133,20 @@ export function loadAgentdConfig(env: Record<string, string | undefined>): Agent
 }
 
 export class AlreadyRunning extends Error {}
+
+/** Questions whose answer is more than yes or no: the card says where to look instead. */
+const TERMINAL_ONLY: Partial<Record<string, string>> = {
+  AskUserQuestion: 'Has a question for you in the terminal',
+  ExitPlanMode: 'Has a plan for you to read in the terminal',
+};
+
+/** The same tool call seen by two hook events, which share no id here. */
+const callOf = (event: ControlEvent): string =>
+  `${event.tool_name ?? ''} ${JSON.stringify(event.tool_input ?? {})}`;
+
+const permissionRequestOutput = (
+  decision: { behavior: 'allow' } | { behavior: 'deny'; message: string },
+) => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } });
 
 /** A Windows named pipe is not a file: it has no mode and disappears with its process. */
 const socketIsFile = process.platform !== 'win32';
@@ -188,7 +204,11 @@ export interface Agentd {
   sync: PanelSync;
   config: AgentdConfig;
   /** Handles one hook event; `announce` is called first when the answer will take a while. */
-  handle(event: ControlEvent, announce?: (waitMs: number) => void): Promise<{ output?: string }>;
+  handle(
+    event: ControlEvent,
+    announce?: (waitMs: number) => void,
+    gone?: AbortSignal,
+  ): Promise<{ output?: string }>;
   /** Resolves when the daemon decided to exit (idle) or `close` ran. */
   closed: Promise<void>;
   close(): Promise<void>;
@@ -225,7 +245,12 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
     summaryLines: config.summaryLines,
     includeText: config.includeText,
   });
-  const viewOptions = () => ({ permission: config.controlPermission, now: now() });
+  const viewOptions: ViewOptions = {
+    permission: config.controlPermission,
+    approvalPermission: config.approval.permission,
+    risk: config.approval.risk,
+    controls: config.controls,
+  };
 
   let dashboardId: string | undefined;
   let approvalId: string | undefined;
@@ -251,21 +276,12 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
   };
 
   const removeSessionPanels = (session: Session) => {
-    for (const agent of session.agents.values()) void sync.remove(agentKey(session, agent));
     void sync.remove(sessionKey(session));
     room.sessions.delete(session.id);
   };
 
-  /** Which panel may go when the channel is full: the oldest finished subagent, then an ended session. */
+  /** Which card may go when the channel is full: the session that ended first. */
   const pickVictim = (): string | undefined => {
-    const finished = [...room.sessions.values()]
-      .flatMap((session) =>
-        [...session.agents.values()]
-          .filter((agent) => agent.endedAt !== undefined)
-          .map((agent) => ({ key: agentKey(session, agent), at: agent.endedAt ?? 0 })),
-      )
-      .sort((a, b) => a.at - b.at)[0];
-    if (finished) return finished.key;
     const ended = [...room.sessions.values()]
       .filter((session) => session.endedAt !== undefined)
       .sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0))[0];
@@ -273,16 +289,7 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
   };
   const onEvicted = (key: string) => {
     for (const session of room.sessions.values()) {
-      if (key === sessionKey(session)) {
-        room.sessions.delete(session.id);
-        return;
-      }
-      for (const agent of session.agents.values()) {
-        if (key === agentKey(session, agent)) {
-          room.forget(session, agent);
-          return;
-        }
-      }
+      if (key === sessionKey(session)) room.sessions.delete(session.id);
     }
   };
 
@@ -297,7 +304,7 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
 
   // -- panels follow the model -----------------------------------------------------------------
 
-  const publish = async (session: Session, agent: Agent | undefined) => {
+  const publish = async (session: Session) => {
     let channelId: string;
     try {
       channelId = await resolveChannels();
@@ -305,28 +312,16 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
       warn(`dashboard channel unavailable: ${error instanceof Error ? error.message : 'error'}`);
       return;
     }
-    const controls = config.controls;
-    sync.set(channelId, sessionKey(session), () => {
-      const view = renderSession(session, viewOptions());
-      return controls ? view : stripActions(view);
-    });
-    if (agent && session.agents.get(agent.id) === agent) {
-      sync.set(channelId, agentKey(session, agent), () => {
-        const view = renderAgent(session, agent, viewOptions());
-        return controls ? view : stripActions(view);
-      });
-    }
-    for (const old of room.prunable(session)) {
-      await sync.remove(agentKey(session, old));
-      room.forget(session, old);
-    }
+    if (room.sessions.get(session.id) !== session) return;
+    sync.set(channelId, sessionKey(session), () => renderSession(session, viewOptions));
+    for (const old of room.prunable(session)) room.forget(session, old);
     const ended = [...room.sessions.values()]
       .filter((candidate) => candidate.endedAt !== undefined)
       .sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0));
     for (const stale of ended.slice(config.keepEndedSessions)) removeSessionPanels(stale);
   };
-  room.onChange = (session, agent) => {
-    void publish(session, agent);
+  room.onChange = (session) => {
+    void publish(session);
     void syncGateway();
   };
 
@@ -348,42 +343,62 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
     if (source.kind === 'message') {
       return approvals.handleAction(source.messageId, interaction.action.id, person);
     }
-    return handlePanelAction(source.key, interaction.action.id, person);
+    return handleCardAction(source.key, interaction.action.id, interaction.action.text, person);
   });
 
-  function handlePanelAction(key: string, actionId: string, person: Person): InteractionAnswer {
-    const gone: InteractionAnswer = {
-      type: 'message',
-      content: 'That agent is no longer being tracked.',
-      ephemeral: true,
-    };
-    for (const session of room.sessions.values()) {
-      if (key === sessionKey(session)) {
-        if (actionId === STOP_BUTTON) {
-          return room.stopSession(session, person)
-            ? say('Stop requested. Every tool call of this session is refused from now on.')
-            : say('This session is already stopped or has ended.');
-        }
-        if (actionId === PAUSE_BUTTON) {
-          return room.pause(session, person)
-            ? say('Paused. Tool calls wait until you press Resume.')
-            : say('Cannot pause this session now.');
-        }
-        if (actionId === RESUME_BUTTON) {
-          return room.resume(session, person) ? say('Resumed.') : say('It is not paused.');
-        }
-        return gone;
-      }
-      for (const agent of session.agents.values()) {
-        if (key === agentKey(session, agent)) {
-          if (actionId !== STOP_BUTTON) return gone;
-          return room.stopAgent(session, agent, person)
-            ? say('Stop requested. This agent’s next tool call is refused.')
-            : say('This agent is already stopping or has finished.');
-        }
-      }
+  function handleCardAction(
+    key: string,
+    actionId: string,
+    text: string | undefined,
+    person: Person,
+  ): InteractionAnswer {
+    const session = [...room.sessions.values()].find((each) => sessionKey(each) === key);
+    if (!session) return say('That agent is no longer being tracked.');
+    const [verb = '', which] = actionId.split('-');
+
+    if (verb === 'approve' || verb === 'deny') {
+      const request = session.requests.find((each) => each.id === which);
+      const decision = verb === 'approve' ? 'approved' : 'denied';
+      if (!request?.decide(decision, person)) return say('This was already answered.');
+      return say(verb === 'approve' ? 'Approved. The agent goes on.' : 'Denied.');
     }
-    return gone;
+
+    // A number after the verb means one helper, not the whole session.
+    const agent = which && [...session.agents.values()].find((a) => String(a.number) === which);
+    if (which && !agent) return say('That helper is no longer being tracked.');
+    const target = agent || undefined;
+    switch (verb) {
+      case STOP_BUTTON: {
+        const stopped = target
+          ? room.stopAgent(session, target, person)
+          : room.stopSession(session, person);
+        return say(stopped ? 'Stopping. It ends before its next step.' : 'It already stopped.');
+      }
+      case PAUSE_BUTTON:
+        return say(
+          room.pause(session, person)
+            ? 'Paused. It waits before its next step until you press Resume.'
+            : 'It cannot be paused now.',
+        );
+      case RESUME_BUTTON:
+        return say(room.resume(session, person) ? 'Resumed.' : 'It is not paused.');
+      case NOTE_BUTTON: {
+        if (!text) return say('Type a note first.');
+        if (config.steerUsers && !config.steerUsers.has(person.login.toLowerCase())) {
+          return say('You are not on the list of people who may send notes.');
+        }
+        if (session.endedAt !== undefined || (target && target.endedAt !== undefined)) {
+          return say('It has already finished.');
+        }
+        return say(
+          room.queueSteer(session, target, person, text)
+            ? 'Sent. The agent reads it after its current step.'
+            : 'Too many notes are waiting; try again in a moment.',
+        );
+      }
+      default:
+        return say('That button no longer does anything.');
+    }
   }
   const say = (content: string): InteractionAnswer => ({
     type: 'message',
@@ -522,11 +537,6 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
 
   // -- events -----------------------------------------------------------------------------------
 
-  const stripActions = <T extends { blocks: { type: string }[] }>(view: T): T => ({
-    ...view,
-    blocks: view.blocks.filter((block) => block.type !== 'actions'),
-  });
-
   async function notify(session: Session, text: string): Promise<void> {
     if (!config.notifyChannel) return;
     try {
@@ -545,47 +555,99 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
     return agent ? `Subagent '${agent.label}'` : `Claude Code (${session.folder || 'session'})`;
   }
 
+  /** Asks people on the card, and in the approval channel if there is one. */
+  async function decide(
+    event: ControlEvent,
+    session: Session,
+    agent: Agent | undefined,
+    options: { announce: (waitMs: number) => void; gone: AbortSignal; alsoInTerminal: boolean },
+  ): Promise<ApprovalResult> {
+    if (config.approvalChannel) {
+      approvalId ??= await resolver.resolve(config.approvalChannel, ['text']);
+    }
+    const timeoutMs = config.approval.approvalSeconds * 1000;
+    options.announce(timeoutMs);
+    const label = whoLabel(session, agent);
+    const raw = subjectOf(event as HookInput);
+    const subject = redact(oneLine(raw));
+    const shown = redact(raw);
+    const detailLines = [
+      `Asked by: ${label}${agent ? ` (\`${cleanName(agent.type)}\`)` : ''} · folder \`${(session.folder || '?').replaceAll('`', '')}\` · session \`${session.short}\``,
+      '```',
+      clip(shown.text.replaceAll('```', "'''"), 1200),
+      '```',
+    ];
+    if (subject.changed) detailLines.push('Parts that looked like secrets are hidden.');
+
+    const withdrawn = new AbortController();
+    let shownOnCard: PendingRequest | undefined;
+    session.approvals += 1;
+    if (agent) agent.approvals += 1;
+    room.onChange(session, agent);
+    try {
+      return await approvals.request(
+        {
+          ...(config.approvalChannel && { channelId: approvalId }),
+          title: clip(`${label} wants to run: ${clip(subject.text, 110)}`, 200),
+          details: defuseMassMentions(detailLines.join('\n')).replaceAll('<@', '<\u200b@'),
+          risk: config.approval.risk,
+          timeoutMs,
+          requiredPermission: config.approval.permission,
+          signal: AbortSignal.any([session.abort.signal, withdrawn.signal, options.gone]),
+        },
+        {
+          waiting: (answer) => {
+            shownOnCard = {
+              // Not a counter: a click meant for one request must never land on a later one.
+              id: randomBytes(5).toString('hex'),
+              title: describeWish(event.tool_name, event.tool_input, session.cwd),
+              command: isShell(event.tool_name) ? shown.text : undefined,
+              hidden: shown.changed,
+              agent,
+              at: now(),
+              call: callOf(event),
+              decide: answer,
+              withdraw: () => withdrawn.abort(),
+              alsoInTerminal: options.alsoInTerminal,
+            };
+            session.requests.push(shownOnCard);
+            room.onChange(session, agent);
+          },
+        },
+      );
+    } finally {
+      session.requests = session.requests.filter((request) => request !== shownOnCard);
+      session.approvals -= 1;
+      if (agent) agent.approvals -= 1;
+      room.onChange(session, agent);
+    }
+  }
+
+  function logDecision(event: ControlEvent, session: Session, result: ApprovalResult): void {
+    const what = describeDoing(event.tool_name, event.tool_input, session.cwd);
+    const who = result.by ? cleanName(result.by.displayName) : undefined;
+    const line = {
+      approved: `${who ?? 'Someone'} approved: ${what}`,
+      denied: `${who ?? 'Someone'} denied: ${what}`,
+      timeout: `Nobody answered: ${what}`,
+      cancelled: `No longer asked: ${what}`,
+    }[result.decision];
+    room.note(session, line);
+  }
+
+  const personName = (result: ApprovalResult) =>
+    result.by ? `${result.by.displayName} (@${result.by.login})` : 'someone';
+
   async function askApproval(
     event: ControlEvent,
     session: Session,
     agent: Agent | undefined,
     announce: (waitMs: number) => void,
+    gone: AbortSignal,
   ): Promise<{ output?: string }> {
-    approvalId ??= await resolver.resolve(config.approvalChannel, ['text']);
-    announce(config.approval.approvalSeconds * 1000);
-    const label = whoLabel(session, agent);
-    const subject = redact(oneLine(subjectOf(event as HookInput)));
-    const detailLines = [
-      `Asked by: ${label}${agent ? ` (\`${cleanName(agent.type)}\`)` : ''} · folder \`${(session.folder || '?').replaceAll('`', '')}\` · session \`${session.short}\``,
-      '```',
-      clip(redact(subjectOf(event as HookInput)).text.replaceAll('```', "'''"), 1200),
-      '```',
-    ];
-    if (subject.changed) detailLines.push('Parts that looked like secrets are hidden.');
-    session.approvals += 1;
-    if (agent) agent.approvals += 1;
-    room.onChange(session, agent);
-    let result;
-    try {
-      result = await approvals.request({
-        channelId: approvalId,
-        title: clip(`${label} wants to run: ${clip(subject.text, 110)}`, 200),
-        details: defuseMassMentions(detailLines.join('\n')).replaceAll('<@', '<​@'),
-        risk: config.approval.risk,
-        timeoutMs: config.approval.approvalSeconds * 1000,
-        requiredPermission: config.approval.permission,
-        signal: session.abort.signal,
-      });
-    } finally {
-      session.approvals -= 1;
-      if (agent) agent.approvals -= 1;
-      room.onChange(session, agent);
-    }
-    const who = result.by ? `${result.by.displayName} (@${result.by.login})` : 'someone';
-    room.note(
-      session,
-      `${result.decision} ${describeActivity(event.tool_name, event.tool_input, session.cwd)}${result.by ? ` by ${cleanName(result.by.displayName)}` : ''}`,
-    );
+    const result = await decide(event, session, agent, { announce, gone, alsoInTerminal: false });
+    logDecision(event, session, result);
+    const who = personName(result);
     if (result.decision === 'approved') {
       return out(permission('allow', `Approved in Harmony by ${who}.`));
     }
@@ -611,17 +673,71 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
     );
   }
 
+  /**
+   * Claude Code is about to ask in the terminal. The card asks the same thing; with no answer from
+   * Harmony the hook says nothing and the terminal's own question stands.
+   */
+  async function answerTerminalQuestion(
+    event: ControlEvent,
+    session: Session,
+    agent: Agent | undefined,
+    announce: (waitMs: number) => void,
+    gone: AbortSignal,
+  ): Promise<{ output?: string }> {
+    const onlyThere = event.tool_name && TERMINAL_ONLY[event.tool_name];
+    if (onlyThere) {
+      room.ask(session, onlyThere);
+      return {};
+    }
+    if (!config.controls && !config.approvalChannel) return {};
+    const result = await decide(event, session, agent, { announce, gone, alsoInTerminal: true });
+    logDecision(event, session, result);
+    const stop = session.stopped ?? agent?.stopped;
+    if (result.decision === 'approved') return out(permissionRequestOutput({ behavior: 'allow' }));
+    if (result.decision === 'denied') {
+      return out(
+        permissionRequestOutput({
+          behavior: 'deny',
+          message: `Denied in Harmony by ${personName(result)}.`,
+        }),
+      );
+    }
+    if (stop) {
+      return out(
+        permissionRequestOutput({
+          behavior: 'deny',
+          message: room.stopReason(stop.by, session.stopped ? 'session' : 'subagent'),
+        }),
+      );
+    }
+    return {};
+  }
+
   function permission(decision: 'allow' | 'deny' | 'ask', reason: string): unknown {
     return JSON.parse(preToolUseOutput(decision, reason)) as unknown;
+  }
+
+  /** Events that show the terminal's question was answered there take it off the card. */
+  function settleInTerminal(event: ControlEvent, session: Session, agent: Agent | undefined): void {
+    const over = ['Stop', 'SubagentStop', 'UserPromptSubmit'].includes(event.hook_event_name);
+    if (!over && event.hook_event_name !== 'PostToolUse') return;
+    const call = callOf(event);
+    room.withdraw(
+      session,
+      (request) =>
+        request.alsoInTerminal && request.agent === agent && (over || request.call === call),
+    );
   }
 
   async function handle(
     event: ControlEvent,
     announce: (waitMs: number) => void = () => undefined,
+    gone: AbortSignal = new AbortController().signal,
   ): Promise<{ output?: string }> {
     const isNew = !room.sessions.has(event.session_id);
     const { session, agent } = room.ingest(event);
     if (isNew) void postStatusMessage(session);
+    settleInTerminal(event, session, agent);
     switch (event.hook_event_name) {
       case 'PreToolUse': {
         for (;;) {
@@ -640,8 +756,12 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
           }
         }
         const pattern = config.approval.approvalPattern;
-        if (pattern && config.approvalChannel && needsApproval(pattern, event as HookInput)) {
-          const decision = await askApproval(event, session, agent, announce);
+        if (
+          pattern &&
+          (config.approvalChannel || config.controls) &&
+          needsApproval(pattern, event as HookInput)
+        ) {
+          const decision = await askApproval(event, session, agent, announce, gone);
           // A denied or stopped call does not count as work done.
           if (!decision.output?.includes('"deny"')) room.toolStarted(session, agent, event);
           return decision;
@@ -649,6 +769,8 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
         room.toolStarted(session, agent, event);
         return {};
       }
+      case 'PermissionRequest':
+        return answerTerminalQuestion(event, session, agent, announce, gone);
       case 'PostToolUse': {
         const text = room.takeSteer(session, agent);
         return text ? additionalContext('PostToolUse', text) : {};
@@ -724,7 +846,14 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
         return;
       }
       if (request.op === 'event' && isEvent(request.event)) {
-        const { output } = await handle(request.event, (waitMs) => write({ ack: true, waitMs }));
+        // Claude Code ends the hook when the question is settled elsewhere; its socket closes then.
+        const gone = new AbortController();
+        socket.once('close', () => gone.abort());
+        const { output } = await handle(
+          request.event,
+          (waitMs) => write({ ack: true, waitMs }),
+          gone.signal,
+        );
         return write({ ok: true, ...(output && { output }) });
       }
       write({ ok: false, error: 'bad_request' });
@@ -787,14 +916,9 @@ export async function startAgentd(config: AgentdConfig, deps: AgentdDeps = {}): 
     if (room.live().length === 0 && now() - lastActivity > config.idleMs) void close();
   }, config.tickMs);
   tick.unref();
-  // Elapsed time moves without events; running panels are refreshed now and then.
+  // A write the server missed (a restart, a rate limit) is repaired by the next of these.
   const heartbeat = setInterval(() => {
-    for (const session of room.live()) {
-      void publish(session, undefined);
-      for (const agent of session.agents.values()) {
-        if (agent.endedAt === undefined) void publish(session, agent);
-      }
-    }
+    for (const session of room.live()) void publish(session);
   }, 30_000);
   heartbeat.unref();
 

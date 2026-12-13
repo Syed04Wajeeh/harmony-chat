@@ -1,4 +1,4 @@
-import { clip, describeActivity, oneLine, redactText } from './redact.js';
+import { clip, describeDoing, oneLine, redactText } from './redact.js';
 
 /** Who pressed a button or wrote a note. */
 export interface Person {
@@ -48,11 +48,30 @@ export interface SteerNote {
   at: number;
 }
 
+/** Something waiting for a person's yes or no, shown on the session's card. */
+export interface PendingRequest {
+  id: string;
+  title: string;
+  command: string | undefined;
+  hidden: boolean;
+  agent: Agent | undefined;
+  at: number;
+  /** Identifies the tool call, so finishing it elsewhere takes the question back. */
+  call: string;
+  decide: (decision: 'approved' | 'denied', by: Person) => boolean;
+  /** Takes the question back: it was answered in the terminal. */
+  withdraw: () => void;
+  /** Claude Code asks the same question in the terminal, so either place may answer. */
+  alsoInTerminal: boolean;
+}
+
 export type AgentState = 'running' | 'done' | 'stopped' | 'lost';
 
 export interface Agent {
   id: string;
   short: string;
+  /** 1, 2, 3 in the order they started: names this subagent's buttons on the card. */
+  number: number;
   type: string;
   label: string;
   startedAt: number;
@@ -84,10 +103,17 @@ export interface Session {
   tools: number;
   denied: number;
   activity: string;
+  /** The last prompt's first words, only with `includeText`. */
+  title: string | undefined;
+  /** How the last turn ended, in the agent's words, only with `includeText`. */
+  result: string | undefined;
+  /** What the terminal is waiting for when it is something Harmony cannot answer. */
+  asking: string | undefined;
+  requests: PendingRequest[];
   stopped: { by: Person; at: number } | undefined;
   paused: { by: Person; at: number } | undefined;
   agents: Map<string, Agent>;
-  /** Subagents that finished and had their panel removed, counted for the summary. */
+  /** Subagents that finished and are no longer listed on the card, only counted. */
   prunedAgents: number;
   spawns: Spawn[];
   notes: Note[];
@@ -105,7 +131,7 @@ export interface ControlOptions {
   now?: () => number;
   /** Finished subagents kept per session before older ones are pruned. */
   keepFinished?: number;
-  /** Lines of a subagent's final answer shown on its panel; 0 shows none. */
+  /** Lines of a subagent's final answer shown on the card; 0 shows none. */
   summaryLines?: number;
   /** Put the user's prompt on the panel. Off by default: prompts hold code and secrets. */
   includeText?: boolean;
@@ -172,6 +198,10 @@ export class ControlRoom {
         tools: 0,
         denied: 0,
         activity: '',
+        title: undefined,
+        result: undefined,
+        asking: undefined,
+        requests: [],
         stopped: undefined,
         paused: undefined,
         agents: new Map(),
@@ -206,6 +236,7 @@ export class ControlRoom {
     const agent: Agent = {
       id,
       short: slug(id).slice(0, 8) || 'agent',
+      number: session.agents.size + session.prunedAgents + 1,
       type: type ?? 'agent',
       label: spawn?.description ? cleanLabel(spawn.description) : (type ?? 'subagent'),
       startedAt: now,
@@ -298,10 +329,12 @@ export class ControlRoom {
           session.stopped = undefined;
           session.abort = new AbortController();
         }
-        session.activity =
-          this.includeText && input.prompt
-            ? clip(oneLine(redactText(input.prompt)), 100)
-            : 'Working on a prompt';
+        session.activity = 'Getting started';
+        session.result = undefined;
+        // Commands and tool output arrive as prompts in tags; they are not what the person asked.
+        if (this.includeText && input.prompt && !input.prompt.trimStart().startsWith('<')) {
+          session.title = clip(oneLine(redactText(input.prompt)), 140) || undefined;
+        }
         break;
       }
       case 'PreToolUse': {
@@ -340,7 +373,9 @@ export class ControlRoom {
         // A turn ended: the main agent is idle and subagents it left running are not.
         if (!agent) {
           session.busy = false;
-          session.activity = 'Waiting for your next prompt';
+          session.waitingInput = false;
+          session.activity = '';
+          if (this.includeText) session.result = this.firstLines(input.last_assistant_message, 3);
         }
         break;
       case 'Notification': {
@@ -351,6 +386,7 @@ export class ControlRoom {
           type === 'elicitation_dialog'
         ) {
           session.waitingInput = true;
+          session.asking = undefined;
         }
         if (input.message) this.note(session, `Notification: ${redactText(input.message)}`);
         break;
@@ -367,7 +403,7 @@ export class ControlRoom {
 
   /** Counts a tool call that is going ahead and shows what it is. */
   toolStarted(session: Session, agent: Agent | undefined, input: ControlEvent): void {
-    const activity = describeActivity(input.tool_name, input.tool_input, session.cwd);
+    const activity = describeDoing(input.tool_name, input.tool_input, session.cwd);
     session.tools += 1;
     if (agent) {
       agent.tools += 1;
@@ -382,16 +418,32 @@ export class ControlRoom {
     agent.endedAt = this.now();
     agent.state = agent.stopped ? 'stopped' : 'done';
     agent.activity = '';
-    if (lastMessage && this.summaryLines > 0) {
-      const lines = redactText(lastMessage)
-        .split('\n')
-        .map((line) => oneLine(line))
-        // Fences and rules carry no content (answers often open with a code block).
-        .filter((line) => line !== '' && !/^(`{3,}\w*|-{3,}|\*{3,})$/.test(line))
-        .slice(0, this.summaryLines)
-        .join(' / ');
-      agent.summary = clip(lines, 280);
-    }
+    agent.summary = this.firstLines(lastMessage, this.summaryLines);
+  }
+
+  private firstLines(text: string | undefined, count: number): string | undefined {
+    if (!text || count === 0) return undefined;
+    const lines = redactText(text)
+      .split('\n')
+      .map((line) => oneLine(line))
+      // Fences and rules carry no content (answers often open with a code block).
+      .filter((line) => line !== '' && !/^(`{3,}\w*|-{3,}|\*{3,})$/.test(line))
+      .slice(0, count)
+      .join(' / ');
+    return clip(lines, 280) || undefined;
+  }
+
+  /** The terminal asks something only the person sitting there can answer. */
+  ask(session: Session, what: string): void {
+    session.busy = true;
+    session.waitingInput = true;
+    session.asking = what;
+    this.onChange(session);
+  }
+
+  /** Takes back questions that were settled in the terminal, or that nobody can answer any more. */
+  withdraw(session: Session, matches: (request: PendingRequest) => boolean): void {
+    for (const request of session.requests.filter(matches)) request.withdraw();
   }
 
   private endSession(session: Session, reason: string | undefined): void {
@@ -399,7 +451,9 @@ export class ControlRoom {
     session.endedAt = now;
     session.busy = false;
     session.waitingInput = false;
-    session.activity = reason ? `Session ended (${clip(oneLine(reason), 40)})` : 'Session ended';
+    session.activity = '';
+    this.note(session, reason ? `Session ended (${oneLine(reason)})` : 'Session ended');
+    this.withdraw(session, () => true);
     for (const agent of session.agents.values()) {
       if (agent.state === 'running') {
         agent.state = agent.stopped ? 'stopped' : 'lost';
@@ -416,7 +470,12 @@ export class ControlRoom {
     const cutoff = this.now() - maxQuietMs;
     const expired: Session[] = [];
     for (const session of this.sessions.values()) {
-      if (session.endedAt === undefined && session.lastEventAt < cutoff) {
+      // A session that waits for a person is quiet, not gone.
+      if (
+        session.endedAt === undefined &&
+        session.lastEventAt < cutoff &&
+        session.requests.length === 0
+      ) {
         this.endSession(session, 'no events');
         this.onChange(session);
         expired.push(session);
@@ -561,7 +620,7 @@ export class ControlRoom {
 
   // -- housekeeping -------------------------------------------------------------------------------
 
-  /** Finished subagents beyond the newest `keepFinished`, oldest first; the caller deletes their panels. */
+  /** Finished subagents beyond the newest `keepFinished`, oldest first; the caller forgets them. */
   prunable(session: Session): Agent[] {
     const finished = [...session.agents.values()]
       .filter((agent) => agent.endedAt !== undefined)
