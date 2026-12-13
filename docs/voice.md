@@ -224,7 +224,7 @@ pictures on and does not compute them, so a graphics card in the server is of no
 the devices that send and watch.
 
 Conditions: LiveKit v1.14.0 with the container limits from `docker-compose.yml`; six pages of
-Chromium 156 without a window, 1280 by 800, all on that PC. The screen was a generated picture of
+Chromium 156 without a window, 1600 by 900, all on that PC. The screen was a generated picture of
 1920 by 1080 with noise moving behind scrolling text, shared as "Smooth video" with 1080p. Noise cannot
 be compressed, so it reached the limit of 6 Mbit/s, at 10 to 17 pictures a second; a real film or game
 needs less for 30, and a resting document very little. The cameras were Chromium's test picture, at 640 by
