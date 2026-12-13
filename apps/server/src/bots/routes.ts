@@ -1,6 +1,9 @@
 import type { FastifyPluginCallbackZod } from 'fastify-type-provider-zod';
 import {
   AddGuildBotBody,
+  AgentSetupChoices,
+  AgentSetupCode,
+  AgentSetupStatus,
   Bot,
   BotParams,
   CreateBotBody,
@@ -11,16 +14,22 @@ import {
   ListBotsResponse,
   ListDeliveriesQuery,
   ListDeliveriesResponse,
+  RedeemAgentSetupBody,
+  RedeemedAgentSetup,
   RotatedSigningSecret,
   RotatedToken,
   UpdateBotBody,
 } from '@harmony/shared';
 import type { BotService } from './service.js';
+import type { AgentSetupService } from './setup.js';
 
 const humanOnly = { humanOnly: true } as const;
 
 /** Bot management and the delivery log. Bots never manage bots, so every route is human-only. */
-export const botRoutes: FastifyPluginCallbackZod<{ bots: BotService }> = (app, { bots }, done) => {
+export const botRoutes: FastifyPluginCallbackZod<{
+  bots: BotService;
+  setup: AgentSetupService;
+}> = (app, { bots, setup }, done) => {
   app.post(
     '/bots',
     { config: humanOnly, schema: { body: CreateBotBody, response: { 201: CreatedBot } } },
@@ -93,6 +102,32 @@ export const botRoutes: FastifyPluginCallbackZod<{ bots: BotService }> = (app, {
       await bots.redeliver(request.user, request.params.id, request.params.deliveryId);
       return reply.code(202).send();
     },
+  );
+
+  app.post(
+    '/bots/:id/agent-setup',
+    {
+      config: humanOnly,
+      schema: { params: BotParams, body: AgentSetupChoices, response: { 201: AgentSetupCode } },
+    },
+    async (request, reply) =>
+      reply.code(201).send(await setup.createCode(request.user, request.params.id, request.body)),
+  );
+
+  app.get(
+    '/bots/:id/agent-setup',
+    { config: humanOnly, schema: { params: BotParams, response: { 200: AgentSetupStatus } } },
+    async (request) => ({ waiting: await setup.isWaiting(request.user, request.params.id) }),
+  );
+
+  // Called by the connect script, which has no identity yet: the one-time code is the credential.
+  app.post(
+    '/agent-setup/redeem',
+    {
+      config: { public: true, rateLimit: false },
+      schema: { body: RedeemAgentSetupBody, response: { 200: RedeemedAgentSetup } },
+    },
+    (request) => setup.redeem(request.body.code),
   );
 
   app.post(

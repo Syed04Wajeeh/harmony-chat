@@ -17,6 +17,7 @@ import { authPlugin } from './auth/plugin.js';
 import { BotAuthenticator } from './bots/auth.js';
 import { botRoutes } from './bots/routes.js';
 import { BotService } from './bots/service.js';
+import { AgentSetupService } from './bots/setup.js';
 import { CommandRegistry } from './commands/registry.js';
 import { InteractionService } from './commands/interactions.js';
 import { commandRoutes } from './commands/routes.js';
@@ -367,7 +368,10 @@ export async function buildApp({
       await api.register(roleRoutes, { roles, guilds, perms });
       await api.register(channelRoutes, { channels });
       await api.register(messageRoutes, { channels, messages });
-      await api.register(botRoutes, { bots });
+      await api.register(botRoutes, {
+        bots,
+        setup: new AgentSetupService(redis, bots, channels),
+      });
       await api.register(panelRoutes, { panels });
       await api.register(commandRoutes, { registry: commandRegistry, interactions });
       await api.register(scheduleRoutes, { schedules });
