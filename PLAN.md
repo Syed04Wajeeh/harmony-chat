@@ -78,6 +78,8 @@ The target is the ease and familiarity of Discord with Harmony's own look, not a
 
 From the Stitch repo we take the parts that suit an app used all day (restrained color, clear hierarchy, touch targets of at least 44 px). Its marketing-page advice, such as constantly looping animation, is left out.
 
+Done (`step-3-screens`): look B on every screen and theme, the members button, the phone header and message box, the Create channel dialog, empty channels, profile cards that fit the window, and settings in plain words. Profile cards get their real redesign in step 7 and bot setup in step 5.
+
 **You check:** before and after screenshots, then daily use on desktop and phone.
 
 ## Step 4: Agent dashboard

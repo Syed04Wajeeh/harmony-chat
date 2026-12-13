@@ -4,14 +4,14 @@ Everything people and admins can change in Harmony, and where it is documented.
 
 ## For everyone
 
-| What                 | Where                                   | Details                                                                                                        |
-| -------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Themes               | Settings > User > Themes                | [theming](theming.md): eight presets, your own themes, sharing                                                 |
-| Display and behavior | Settings > User > Display / Behavior    | density, panels, text size, fonts, clock, Enter to send                                                        |
-| Custom CSS           | Settings > User > Advanced              | [theming](theming.md), [threat model](security/trust-model.md#custom-css)                                      |
-| Profile              | Settings > User > Profile               | avatar (cropped square, or reset to the Tailscale picture), banner color or image, accent color, pronouns, bio |
-| Custom status        | User panel (bottom left) > status menu  | emoji, text and expiry (30 minutes, 1 hour, 4 hours, today, never)                                             |
-| Custom emoji         | composer `:` autocomplete, emoji picker | [protocol](api/protocol.md#profiles-custom-emoji-and-perks)                                                    |
+| What               | Where                                               | Details                                                                                                        |
+| ------------------ | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Themes             | Settings > User > Themes                            | [theming](theming.md): eight presets, your own themes, sharing                                                 |
+| Text, layout, chat | Settings > User > Text and layout / Chat and status | spacing, panels, text size, fonts, clock, Enter to send                                                        |
+| Custom CSS         | Settings > User > Custom CSS                        | [theming](theming.md), [threat model](security/trust-model.md#custom-css)                                      |
+| Profile            | Settings > User > Profile                           | avatar (cropped square, or reset to the Tailscale picture), banner color or image, accent color, pronouns, bio |
+| Custom status      | User panel (bottom left) > status menu              | emoji, text and expiry (30 minutes, 1 hour, 4 hours, today, never)                                             |
+| Custom emoji       | composer `:` autocomplete, emoji picker             | [protocol](api/protocol.md#profiles-custom-emoji-and-perks)                                                    |
 
 A status or a bio can use the message Markdown subset. Statuses clear themselves when they expire.
 
@@ -21,7 +21,7 @@ A status or a bio can use the message Markdown subset. Statuses clear themselves
 | ------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Branding     | `manage_guild` | Server settings > Overview: accent color, banner, description                                                                  |
 | Custom emoji | `manage_emoji` | Server settings > Emoji: upload (PNG, GIF, WebP, up to 256 KB and 128x128), rename, delete; at most `EMOJI_MAX_PER_GUILD` (50) |
-| Modules      | `manage_guild` | Server settings > Modules: the `custom-emoji` module can be switched off per server                                            |
+| Modules      | `manage_guild` | Server settings > Features: the `custom-emoji` module can be switched off per server                                           |
 | Roles        | `manage_roles` | [permissions](permissions.md)                                                                                                  |
 
 ## For instance admins: perks

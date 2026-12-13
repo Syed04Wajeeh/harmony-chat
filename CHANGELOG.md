@@ -20,6 +20,10 @@ Back up Postgres first: the migrations run on start and only move forward.
 
 ### Changed
 
+- **A calmer look.** Servers, channels and messages have more room and larger text, the message column stays a comfortable width on wide screens, and lines and boxes that only separated things are gone. Compact spacing under User settings, Text and layout, brings back the denser lists, and Flat panels use the full width.
+- **The member list starts closed.** The button in the channel header shows who is online and opens it, and each browser remembers how you left it. If you saved your chat settings before, your list still starts open. The list also shows what people set as their status.
+- **More room on phones.** Files are in the plus menu next to polls, a long channel name no longer breaks the message box onto two lines, and tapping the channel name opens its settings.
+- **Settings in plain words.** Pages are grouped by what they do, with custom CSS and bots under "For builders" and instance pages under "Admin". Server settings, Modules is now called Features. The link preview switch, which did nothing, is gone.
 - **One card per agent.** A Claude Code session used to be a panel for itself and one for each subagent. Now it is one card that starts with a sentence, with its subagents as rows; what needs you comes first, finished sessions are folded, and the channel shows how many need you. `HARMONY_AGENTD_KEEP_ENDED` is 8 by default, was 2.
 - **Everything moves smoothly.** Channels, servers and settings pages ease in, the marker of the selected channel glides to the next one, and dialogs, menus, sheets, toasts and side panels close as smoothly as they open. New messages and reactions arrive with a small movement, and grey shapes stand in for content that is loading. Typing and sending never wait for an animation, and Reduce motion still turns the movement off.
 - **More to do with a finger on phones.** Swipe from anywhere in the chat to open the channel or member list, and pull a sheet down to close it.
@@ -27,6 +31,8 @@ Back up Postgres first: the migrations run on start and only move forward.
 
 ### Fixed
 
+- **Profile cards no longer run off the bottom of the window.** They open beside the name.
+- **Channel types in Create channel are whole rows to tap,** with normal radio buttons on phones.
 - **Your own message no longer jumps when it is sent.** A follow-up message showed your name and picture again until the server confirmed it.
 - **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.
 - **The newest message stays in view when the keyboard opens.** The list sometimes stopped following and stayed where it was, behind the keyboard.

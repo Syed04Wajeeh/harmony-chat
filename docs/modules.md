@@ -208,7 +208,7 @@ interface WebModule {
   composerButton?: Component; // a button of its own in the message box; needs attach_files
   channelHeaderActions?: Component; // header buttons
   channelPanel?: { label; icon; Panel }; // a panel beside the messages, with its header toggle
-  guildSettingsPanel?: Component; // extra content in the module's card on Server settings, Modules
+  guildSettingsPanel?: Component; // extra content in the module's card on Server settings, Features
   guildSettingsGate?: Component; // wraps that card, to hide it while the instance has no use for it
   adminSettingsPanel?: { label; Panel }; // a page for instance admins, under Instance in User settings
   userSettingsPanel?: { label; Panel }; // a page in User settings
@@ -220,7 +220,7 @@ The client loads each server's module state when you open it, and keeps it curre
 has loaded, modules are treated as on (the server default). Module frames reach the store through
 `routeModuleFrame`, which validates them with the module's schema and calls its reducer.
 
-Server settings, Modules lists every module with a switch and builds a settings form from the JSON
+Server settings, Features lists every module with a switch and builds a settings form from the JSON
 Schema: booleans, numbers, enums and strings. Anything else needs a `guildSettingsPanel`.
 
 ## Write a module in 15 minutes
@@ -256,7 +256,7 @@ export const coinflip = defineModule({
 **2. List it** in `apps/server/src/modules/index.ts`: one import and one entry in the array.
 
 **3. Run it.** Start the server. `/coinflip` shows up in the slash autocomplete of every server, and
-Server settings, Modules lists "Coin flip" with a switch. `MODULES_DISABLED=coinflip` removes it.
+Server settings, Features lists "Coin flip" with a switch. `MODULES_DISABLED=coinflip` removes it.
 
 **4. Test it** (`apps/server/tests/integration/modules.test.ts`, "built-in coin flip"): invoke the
 command through `POST /api/channels/:id/commands`, expect a message "... flipped heads." or "tails."
