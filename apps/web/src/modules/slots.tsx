@@ -4,8 +4,14 @@ import { useApp } from '../store/store.js';
 import { useLinger } from '../hooks/useLinger.js';
 import { useUi } from '../store/ui.js';
 import { webModules } from './index.js';
-import { enabledWebModules } from './registry.js';
-import type { ComposerAction, DialogProps, MessageAction, WebModule } from './types.js';
+import { enabledWebModules, textReplacedBy } from './registry.js';
+import type {
+  ComposerAction,
+  ComposerButtonProps,
+  DialogProps,
+  MessageAction,
+  WebModule,
+} from './types.js';
 
 /** The web modules whose server module is on for a guild (all of them in a DM). */
 export function useEnabledModules(guildId: string | null): readonly WebModule[] {
@@ -51,6 +57,12 @@ export function MessageAccessories({ message }: { message: Message }) {
       })}
     </>
   );
+}
+
+/** Whether a module shows its data in place of this message's text. */
+export function useTextReplaced(message: Message): boolean {
+  const modules = useEnabledModules(useGuildOf(message.channelId));
+  return textReplacedBy(message, modules);
 }
 
 export const MessageFooters = ({ message }: { message: Message }) => (
@@ -102,6 +114,17 @@ export function useComposerActions(guildId: string | null): (ComposerAction & { 
         })),
       ),
     [modules],
+  );
+}
+
+export function ComposerButtons(props: ComposerButtonProps) {
+  const modules = useEnabledModules(props.guildId);
+  return (
+    <>
+      {modules.map(({ id, composerButton: Button }) =>
+        Button ? <Button key={id} {...props} /> : null,
+      )}
+    </>
   );
 }
 

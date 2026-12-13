@@ -4,10 +4,15 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Upgrading
+
+- **New tables for GIFs.** The `gifs` module adds three tables of its own (`gifs:0001_gifs`) and changes no existing one. Back up Postgres first, as always.
+
 ### Added
 
 - **Connect Claude Code with one line.** A button in a dashboard channel gives you a line to paste on the computer; it sets up the bot, the hook and the settings, and one command removes it all again. It replaces pasting about 100 lines of settings, which still works. [Guide](docs/agents.md#connect-a-computer).
 - **Answer Claude Code from Harmony.** When it asks for permission, the question is on its card with Approve and Deny, next to a field for notes to the agent or one of its helpers. The terminal still asks as well.
+- **GIFs.** A GIF button next to the message box opens a picker with search, trending, categories and your favorites; one press sends. GIFs in a chat play by themselves, rest while off screen, keep their place while loading, and stay still with a play button when Reduce motion is on. They come from KLIPY and are off until an instance admin adds a key under User settings, GIFs; until then nobody else sees anything about them. Each person's browser talks to KLIPY directly. [How to turn them on](docs/modules.md#gifs), [what KLIPY sees](docs/security/trust-model.md#gifs).
 
 ### Changed
 

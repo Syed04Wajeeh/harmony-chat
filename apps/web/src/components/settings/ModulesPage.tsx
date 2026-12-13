@@ -1,5 +1,5 @@
 import type { GuildModule } from '@harmony/shared';
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { useParams } from 'react-router';
 import { api } from '../../api/client.js';
 import { fieldsFromSchema } from '../../lib/schemaFields.js';
@@ -73,7 +73,15 @@ export function ModulesPage() {
       {modules === undefined ? (
         <Skeleton />
       ) : (
-        modules.map((module) => <ModuleCard key={module.id} guildId={guildId} module={module} />)
+        modules.map((module) => {
+          const Gate =
+            webModules.find((web) => web.id === module.id)?.guildSettingsGate ?? Fragment;
+          return (
+            <Gate key={module.id}>
+              <ModuleCard guildId={guildId} module={module} />
+            </Gate>
+          );
+        })
       )}
     </SettingsPage>
   );

@@ -29,6 +29,7 @@ import { useGuildAccess } from '../hooks/usePermission.js';
 import { Composer } from './Composer.js';
 import { DashboardView } from './panels/DashboardView.js';
 import { PinnedPanels } from './panels/PinnedPanels.js';
+import { textReplacedBy } from '../modules/registry.js';
 import { ChannelPanels } from '../modules/slots.js';
 import { MessageList, type PendingMessage } from './MessageList.js';
 import { MessageSheet } from './MessageSheet.js';
@@ -225,7 +226,9 @@ function TextChannelView({ channelId }: { channelId: string }) {
   );
 
   const editLast = useCallback(() => {
-    const own = [...messages].reverse().find((m) => !m.deleted && m.author.id === me?.id);
+    const own = [...messages]
+      .reverse()
+      .find((m) => !m.deleted && m.author.id === me?.id && !textReplacedBy(m));
     if (own) setEditingId(own.id);
   }, [messages, me?.id]);
 

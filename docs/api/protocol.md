@@ -908,6 +908,43 @@ after every vote and when a poll closes. Client to server: `{"type":"polls.vote"
 `error` frames. The built-in command `/poll question:<text> options:<a|b|c> [multiple:<true|false>]`
 creates a poll as the caller.
 
+### GIFs
+
+A GIF message has `modules.gifs`, a `Gif`; its `content` is `GIF: <title>` for clients and bots that do
+not draw it. Clients search and load GIFs from KLIPY themselves; this API only holds the key, the
+messages and the favorites. All endpoints are for humans (bots get `403`).
+
+```json
+{
+  "slug": "happy-dance-42",
+  "title": "Happy Dance",
+  "width": 498,
+  "height": 280,
+  "mp4": "https://static.klipy.com/.../happy.mp4",
+  "webm": null,
+  "image": "https://static.klipy.com/.../happy.webp",
+  "still": "https://static.klipy.com/.../happy.jpg",
+  "thumb": "https://static.klipy.com/.../happy-sm.webp",
+  "thumbStill": "https://static.klipy.com/.../happy-sm.jpg"
+}
+```
+
+Every address must be `https` on `static.klipy.com`, `static1.klipy.com` or `static2.klipy.com` with the
+matching file ending, or be `null`; at least one of `mp4`, `webm` and `image` is needed.
+
+| Endpoint                                          | Notes                                                                                                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/gifs`                                   | `{appKey, customerId}`. Both are `null` while no key is set: show nothing about GIFs then. `customerId` is what to send KLIPY as `customer_id`.             |
+| `PUT /api/admin/gifs` `{appKey}`                  | Instance admins only. `null` turns GIFs off. Returns the same as `GET /api/gifs`.                                                                           |
+| `POST /api/channels/:id/gifs` `{gif, replyToId?}` | Needs `send_messages` and `attach_files`. `201` with the `Message`. `404 gifs_off` without a key, `404 module_disabled` where the server switched GIFs off. |
+| `GET /api/gifs/favorites`                         | `{favorites: Gif[]}`, newest first, your own only.                                                                                                          |
+| `PUT /api/gifs/favorites` `{gif}`                 | `204`. `409 favorites_full` past 200.                                                                                                                       |
+| `POST /api/gifs/favorites/remove` `{slug}`        | `204`, also when it was not a favorite.                                                                                                                     |
+
+Server to client: `{"type":"gifs.access_changed"}` to everyone when the key is added, changed or removed
+(fetch `GET /api/gifs` again; the key is never in a frame), and `{"type":"gifs.favorites_changed"}` to
+your own sockets.
+
 ## Uploads
 
 ### `POST /api/uploads`

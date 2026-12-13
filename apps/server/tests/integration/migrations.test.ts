@@ -54,6 +54,9 @@ describe('migrations', () => {
         'poll_votes',
         'kysely_migration',
         'harmony_module_polls_migration',
+        'gif_settings',
+        'gif_messages',
+        'gif_favorites',
       ]),
     );
 

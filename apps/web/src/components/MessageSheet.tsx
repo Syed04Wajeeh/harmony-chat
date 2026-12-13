@@ -1,6 +1,6 @@
 import type { Message } from '@harmony/shared';
 import type { ReactNode } from 'react';
-import { MessageSheetSlots, useMessageActions } from '../modules/slots.js';
+import { MessageSheetSlots, useMessageActions, useTextReplaced } from '../modules/slots.js';
 import { useCanDelete } from '../hooks/usePermission.js';
 import { useMessageHandlers } from './chat-context.js';
 import { CopyIcon, EditIcon, ReplyIcon, TrashIcon } from './Icons.js';
@@ -42,7 +42,8 @@ function SheetBody({ message, close }: { message: Message; close: () => void }) 
     close();
     action(message);
   };
-  const mine = message.author.id === meId;
+  const textReplaced = useTextReplaced(message);
+  const editable = message.author.id === meId && !textReplaced;
 
   return (
     <div className="sheet">
@@ -55,7 +56,7 @@ function SheetBody({ message, close }: { message: Message; close: () => void }) 
         <Action icon={<ReplyIcon />} onClick={run(onReply)}>
           Reply
         </Action>
-        {mine && (
+        {editable && (
           <Action icon={<EditIcon />} onClick={run(onStartEdit)}>
             Edit message
           </Action>
