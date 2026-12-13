@@ -62,6 +62,8 @@ Work:
 
 Built with the browser's own animation features, following the Modern Web Guidance repo. No animation library.
 
+Built on `step-2-motion`, waiting for your check.
+
 **You check:** click around for five minutes on desktop and phone. Nothing pops, flickers or feels slow.
 
 ## Step 3: Main screens
@@ -116,7 +118,7 @@ New design, with the real app as the live preview:
 
 Readability is fixed automatically, with no ratios shown. "Surprise me", undo and sharing by link or code are included. The full editor and custom CSS stay under "Advanced", and existing themes keep working.
 
-Built on `step-6-themes`, waiting for your check.
+Done and accepted (`step-6-themes`).
 
 **You check:** make a theme you like in under a minute.
 
@@ -208,8 +210,8 @@ Every screen on desktop, phone and the desktop app. Keyboard and screen reader c
 | Before step | Question                                                                               | Recommendation                            |
 | ----------- | -------------------------------------------------------------------------------------- | ----------------------------------------- |
 | 1           | Which phone and browser shows the keyboard bug? Is it installed to the home screen?    | Answered: iPhone, on the home screen      |
-| 3           | Which of the two visual directions?                                                    | Shown as mockups at that step             |
-| 8           | Is it fine for GIF searches to go straight from each person's browser to the provider? | Yes, with KLIPY, off until a key is added |
+| 3           | Which of the two visual directions?                                                    | Answered: B, with an openable member list |
+| 8           | Is it fine for GIF searches to go straight from each person's browser to the provider? | Answered: yes                             |
 | 9           | What machine hosts Harmony, and how many people would be in a call at once?            | Answered: home server, 16 GB, up to 6     |
 | 9           | Does everyone who would join a call use Tailscale?                                     | Answered: yes                             |
 
