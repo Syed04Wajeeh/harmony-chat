@@ -73,6 +73,8 @@ The container is limited to 2 CPU cores and 512 MB of memory in `docker-compose.
 - **Lost connection.** The app shows that it is reconnecting and keeps trying for 2 minutes, then ends
   the call and says why. It does not try longer so a laptop that wakes up the next day does not walk
   back into a call with an open microphone.
+  For the others, someone who closes the tab is gone at once; someone whose device simply vanishes stays
+  in the list until LiveKit gives up on them, which took 20 seconds in a test.
 - **Push to talk** is in Settings, Voice ("Hold to talk"). The default key is the right Ctrl key
   (right Option on a Mac). It works while the Harmony window is in front; a web page cannot see keys
   pressed in other programs.
