@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { api } from '../api/client.js';
+import { waitingCount } from '../lib/agents.js';
 import { channelPath, HOME } from '../lib/paths.js';
 import { attempt } from '../store/actions.js';
+import { loadPanels, panelsOf, usePanels } from '../store/panels.js';
 import { guildChannels, sortDms } from '../store/selectors.js';
 import { appStore, useApp } from '../store/store.js';
 import { useGlide } from '../hooks/useGlide.js';
+import { useNow } from '../hooks/useNow.js';
 import { useLinger } from '../hooks/useLinger.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
 import { useCanManage } from './settings/ServerSettings.js';
@@ -48,6 +51,21 @@ export function ChannelSidebar({ guildId, activeChannelId }: Props) {
       <UserPanel />
     </aside>
   );
+}
+
+/** How many agents on a dashboard wait for someone. */
+function WaitingBadge({ channelId }: { channelId: string }) {
+  const panels = usePanels(panelsOf(channelId));
+  const now = useNow(30_000);
+  useEffect(() => {
+    if (!usePanels.getState().byChannel[channelId]) void loadPanels(channelId);
+  }, [channelId]);
+  const count = waitingCount(panels, now);
+  return count > 0 ? (
+    <span className="badge" aria-label={`${String(count)} waiting for you`}>
+      {count}
+    </span>
+  ) : null;
 }
 
 function Badge({ count }: { count: number }) {
@@ -237,6 +255,7 @@ function GuildChannels({
                   >
                     <DashboardIcon width={18} height={18} />
                     <span className="channel-name">{channel.name}</span>
+                    <WaitingBadge channelId={channel.id} />
                   </NavLink>
                 </li>
               ))}

@@ -65,6 +65,21 @@ export const SearchIcon = (p: P) => (
     <path d="m20 20-3.5-3.5" />
   </Icon>
 );
+export const PauseIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 6v12M15 6v12" />
+  </Icon>
+);
+export const PlayIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m8 5 11 7-11 7z" />
+  </Icon>
+);
+export const StopIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="7" y="7" width="10" height="10" rx="1.5" />
+  </Icon>
+);
 export const PinIcon = (p: P) => (
   <Icon {...p}>
     <path d="m15 3 6 6-3 1-3.5 3.5.5 4.5-2 2-4-4-5.5 5.5M9 9l-2 .5L5 7.5l3-3L10 6" />

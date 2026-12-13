@@ -34,6 +34,7 @@ export default defineConfig({
             'profiles.spec.ts',
             'directory.spec.ts',
             'panels.spec.ts',
+            'agents.spec.ts',
             'agent-hub.spec.ts',
             'webhook-templates.spec.ts',
             'presence.spec.ts',

@@ -1,4 +1,6 @@
 import {
+  AgentSetupCode,
+  AgentSetupStatus,
   Attachment,
   DirectoryResponse,
   LobbyResponse,
@@ -52,6 +54,7 @@ import {
   RotatedSigningSecret,
   RotatedToken,
   Role,
+  type AgentSetupChoices,
   type CreateBotBody,
   type CreateChannelBody,
   type CreateRoleBody,
@@ -350,6 +353,10 @@ export const api = {
     request('/api/bots', { method: 'POST', body, schema: CreatedBot }),
   updateBot: (id: string, body: UpdateBotBody) =>
     request(`/api/bots/${id}`, { method: 'PATCH', body, schema: Bot }),
+  createAgentSetup: (botId: string, body: AgentSetupChoices) =>
+    request(`/api/bots/${botId}/agent-setup`, { method: 'POST', body, schema: AgentSetupCode }),
+  agentSetupWaiting: async (botId: string, signal?: AbortSignal) =>
+    (await request(`/api/bots/${botId}/agent-setup`, { schema: AgentSetupStatus, signal })).waiting,
   deleteBot: (id: string) => request(`/api/bots/${id}`, { method: 'DELETE' }),
   rotateBotToken: async (id: string) =>
     (await request(`/api/bots/${id}/token`, { method: 'POST', schema: RotatedToken })).token,

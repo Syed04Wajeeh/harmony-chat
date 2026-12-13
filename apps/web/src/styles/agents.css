@@ -1,0 +1,411 @@
+/* Agent cards: one per agent, in a dashboard channel or pinned above messages. */
+
+.agent-board,
+.agent-board > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.agent-board {
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
+  gap: var(--space-5);
+}
+
+.agent-toolbar {
+  width: 100%;
+  max-width: 1040px;
+  margin-inline: auto;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.agent-section {
+  font-size: var(--text-md);
+  font-weight: var(--weight-bold);
+}
+
+.agent-section[data-kind='needs_you'] {
+  color: var(--color-mention-text);
+}
+
+.agent-section[data-kind='working'] {
+  color: var(--color-accent-text);
+}
+
+.agent-card {
+  container: agent / inline-size;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  animation: rise-in var(--duration) var(--ease);
+  --state: var(--color-text-faint);
+  --state-text: var(--color-text-muted);
+}
+
+.agent-card[data-state='needs_you'] {
+  background: color-mix(in srgb, var(--color-mention) 13%, var(--color-bg-panel));
+  box-shadow: none;
+  --state: var(--color-mention);
+  --state-text: var(--color-mention-text);
+}
+
+.agent-card[data-state='working'] {
+  --state: var(--color-accent);
+  --state-text: var(--color-accent-text);
+}
+
+.agent-card[data-state='stopping'] {
+  --state: var(--color-danger);
+  --state-text: var(--color-danger-text);
+}
+
+.agent-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.agent-head > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-head h3 {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.01em;
+  line-height: var(--leading-tight);
+  overflow-wrap: anywhere;
+}
+
+.agent-head p {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.agent-pill {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--state) 18%, transparent);
+  color: var(--state-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  white-space: nowrap;
+}
+
+.agent-card[data-state='needs_you'] .agent-pill {
+  background: var(--color-mention);
+  color: var(--color-mention-contrast);
+}
+
+.agent-line,
+.agent-hint {
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.agent-hint {
+  font-size: var(--text-sm);
+}
+
+.agent-request {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.agent-request + .agent-request {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-strong);
+}
+
+.agent-request-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+}
+
+.agent-request-title span {
+  color: var(--color-text-muted);
+}
+
+.agent-command {
+  max-height: 200px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-code);
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* Stop is always in reach, so it whispers; its confirmation is the loud one. */
+.agent-card .button-danger {
+  background: var(--color-bg-raised);
+  color: var(--color-danger-text);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.agent-card .button-danger:hover:not(:disabled) {
+  background: var(--color-danger-soft);
+}
+
+/* Helpers */
+.agent-helpers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.agent-helper {
+  border-radius: var(--radius-control);
+  background: var(--color-bg-canvas);
+  --state: var(--color-text-faint);
+}
+
+.agent-helper[data-state='needs_you'] {
+  --state: var(--color-mention);
+}
+
+.agent-helper[data-state='working'] {
+  --state: var(--color-accent);
+}
+
+.agent-helper[data-state='stopping'] {
+  --state: var(--color-danger);
+}
+
+.agent-helper-row {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 30%) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: inherit;
+  text-align: left;
+}
+
+.agent-helper-row:hover {
+  background: var(--color-bg-hover);
+}
+
+.agent-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--state);
+}
+
+.agent-helper-name {
+  font-weight: var(--weight-bold);
+}
+
+.agent-helper-name,
+.agent-helper-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-helper-line,
+.agent-helper-time {
+  color: var(--color-text-muted);
+}
+
+.agent-helper-time {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-chevron {
+  color: var(--color-text-faint);
+  transition: transform var(--duration) var(--ease);
+}
+
+[aria-expanded='true'] > .agent-chevron {
+  transform: rotate(90deg);
+}
+
+.agent-more {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+  animation: rise-in var(--duration) var(--ease);
+}
+
+.agent-helper .agent-more {
+  padding: var(--space-1) var(--space-3) var(--space-3);
+}
+
+.agent-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.agent-facts dt {
+  color: var(--color-text-muted);
+}
+
+.agent-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-log {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.agent-log time {
+  margin-right: var(--space-2);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Note and controls */
+.agent-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.agent-note {
+  position: relative;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.agent-note input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 48px 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--color-bg-input);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+}
+
+.agent-note .icon-button {
+  position: absolute;
+  inset-block: 4px;
+  right: 4px;
+  height: auto;
+  color: var(--color-accent-text);
+}
+
+.agent-note .icon-button:disabled {
+  color: var(--color-text-faint);
+}
+
+.agent-foot .button,
+.agent-request .button {
+  min-height: 44px;
+}
+
+.agent-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 52px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-panel);
+  background: var(--color-bg-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-muted);
+  font-weight: var(--weight-bold);
+  text-align: left;
+}
+
+.agent-fold:hover {
+  background: var(--color-bg-overlay);
+}
+
+@container agent (max-width: 599px) {
+  .agent-head {
+    flex-direction: column-reverse;
+    gap: var(--space-2);
+  }
+  .agent-head h3 {
+    font-size: var(--text-lg);
+  }
+  .agent-helper-row {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .agent-helper-line {
+    grid-area: 2 / 2 / auto / -1;
+  }
+  .agent-request .agent-buttons > .button,
+  .agent-foot .agent-buttons > .button {
+    flex: 1;
+  }
+  .agent-foot .agent-buttons {
+    width: 100%;
+  }
+}
+
+/* Connect Claude Code */
+.connect-command {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.connect-command textarea {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-code);
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-size: var(--text-sm);
+  resize: none;
+  word-break: break-all;
+}
+
+.connect-waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.connect-help {
+  color: var(--color-text-muted);
+}
+
+.connect-help ul {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-left: var(--space-5);
+}

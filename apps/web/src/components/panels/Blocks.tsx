@@ -2,6 +2,7 @@ import type { Block, Panel } from '@harmony/shared';
 import { useNameOf } from '../../hooks/useNameOf.js';
 import { useApp } from '../../store/store.js';
 import { Markdown } from '../Markdown.js';
+import { AgentCard } from '../agents/AgentCard.js';
 import { ActionRow } from './ActionButton.js';
 import { Chart } from './Chart.js';
 
@@ -142,6 +143,8 @@ function BlockBody({ block, panel }: { block: Block; panel: Panel }) {
           channelId={panel.channelId}
         />
       );
+    case 'agent':
+      return <AgentCard agent={block} panel={panel} />;
   }
 }
 
