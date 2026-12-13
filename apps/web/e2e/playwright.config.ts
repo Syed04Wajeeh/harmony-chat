@@ -43,6 +43,7 @@ export default defineConfig({
           name: 'mobile',
           testMatch: [
             'mobile.spec.ts',
+            'keyboard.mobile.spec.ts',
             'integrations.mobile.spec.ts',
             'directory.mobile.spec.ts',
             'webhook-templates.mobile.spec.ts',

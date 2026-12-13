@@ -6,6 +6,7 @@ All notable changes to Harmony are listed here. The format follows [Keep a Chang
 
 ### Fixed
 
+- **The page no longer slides up when a phone keyboard opens.** The header stays in place and only the composer moves; settings pages, which had no keyboard handling, behave the same way.
 - **The agent control room works on Windows.** `harmony-agentd` listens on a named pipe there; it used to fail with `EACCES`, so the hook fell back to direct mode. Files outside the working folder are now shortened on the panels on Windows too; they were shown with their full path.
 - **A fast click on an agent approval counts.** Pressing Approve or Deny before the agent had the reply to its own post answered "no longer waiting" and the agent then waited for the timeout.
 - **Agent approvals only match commands that run.** The hook tested `HARMONY_APPROVAL_PATTERN` against the whole Bash command, so a command that merely mentioned a watched command (in an `echo`, a commit message or a heredoc) asked for approval and blocked the agent until the timeout. It now drops quoted strings and heredoc bodies and tests each `;`, `&&`, `||`, `|` or newline separated part; anchor patterns with `^`.

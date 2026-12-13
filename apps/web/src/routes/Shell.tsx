@@ -10,7 +10,6 @@ import { Toasts } from '../components/Toasts.js';
 import { useAutoIdle } from '../hooks/useAutoIdle.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import { useIsDesktop } from '../hooks/useMediaQuery.js';
-import { useVisualViewport } from '../hooks/useVisualViewport.js';
 import { channelPath, guildPath, HOME } from '../lib/paths.js';
 import { lastChannelFor, rememberChannel } from '../lib/storage.js';
 import { loadGuildChannels, loadGuildModules } from '../store/actions.js';
@@ -20,7 +19,6 @@ import { useUi } from '../store/ui.js';
 import { HomeView } from './HomeView.js';
 
 export function Shell() {
-  useVisualViewport();
   useAutoIdle();
   useDocumentTitle();
   const desktop = useIsDesktop();

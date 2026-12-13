@@ -9,6 +9,7 @@ import { BehaviorPage } from './components/settings/BehaviorPage.js';
 import { ThemeEditorPage } from './components/settings/ThemeEditorPage.js';
 import { ThemesPage } from './components/settings/ThemesPage.js';
 import { BotDetailPage } from './components/settings/BotDetailPage.js';
+import { useVisualViewport } from './hooks/useVisualViewport.js';
 import { AppearanceEffects } from './components/AppearanceEffects.js';
 import { DesktopBridge } from './components/DesktopBridge.js';
 import { BotsPage } from './components/settings/BotsPage.js';
@@ -80,6 +81,7 @@ function Bootstrap({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  useVisualViewport();
   return (
     <BrowserRouter>
       <TitleBar />
