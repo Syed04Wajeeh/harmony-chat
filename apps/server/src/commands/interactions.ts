@@ -204,7 +204,7 @@ export class InteractionService {
     }
     let channelId: string;
     let botId: string;
-    let buttons: MessageComponents['buttons'];
+    let buttons: ReturnType<typeof viewButtons>;
     let panel: { id: string; key: string } | null = null;
     let messageId: string | null = null;
     if ('panelId' in body.source) {
@@ -240,6 +240,14 @@ export class InteractionService {
     if (!button) throw new AppError(404, 'unknown_action', 'This button no longer exists');
     if (button.requiredPermission) {
       await this.perms.require(user, guildId, button.requiredPermission, channelId);
+    }
+
+    if ('takesText' in button !== (body.text !== undefined)) {
+      throw new AppError(
+        400,
+        'invalid_action_text',
+        body.text === undefined ? 'Type something first' : 'This button does not take text',
+      );
     }
 
     const bot = await this.db
@@ -296,6 +304,7 @@ export class InteractionService {
       type: 'action',
       action: {
         id: button.id,
+        ...(body.text !== undefined && { text: body.text }),
         source: panel
           ? { kind: 'panel', panelId: panel.id, key: panel.key }
           : { kind: 'message', messageId: messageId ?? '' },

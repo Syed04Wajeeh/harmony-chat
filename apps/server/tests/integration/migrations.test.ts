@@ -54,6 +54,9 @@ describe('migrations', () => {
         'poll_votes',
         'kysely_migration',
         'harmony_module_polls_migration',
+        'gif_settings',
+        'gif_messages',
+        'gif_favorites',
       ]),
     );
 
@@ -123,6 +126,23 @@ describe('migrations', () => {
   it('can be undone: down() removes what up() added', async () => {
     const db = await freshDb();
     await migrateAll(db, modules);
+    const grants = () =>
+      sql<{ source: string }>`
+        select prosrc as source from pg_proc where proname = 'create_default_role'
+      `
+        .execute(db)
+        .then(({ rows }) => rows[0]?.source);
+    expect(await grants()).toContain('share_video');
+    const video = await createMigrator(db).migrateDown();
+    expect(video.error).toBeUndefined();
+    expect(await grants()).not.toContain('share_video');
+    const looks = await createMigrator(db).migrateDown();
+    expect(looks.error).toBeUndefined();
+    expect(looks.results?.[0]?.migrationName).toBe('0027_profile_looks');
+
+    const voice = await createMigrator(db).migrateDown();
+    expect(voice.error).toBeUndefined();
+    expect(await tables(db)).not.toContain('instance_settings');
     const hops = await createMigrator(db).migrateDown();
     expect(hops.error).toBeUndefined();
     const messageColumns = await sql<{ column_name: string }>`

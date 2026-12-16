@@ -30,7 +30,11 @@ test.describe.serial('the agent hub', () => {
     page,
     browser,
   }) => {
-    const build = spawnSync('pnpm', ['--filter', '@harmony/mcp', 'build'], { encoding: 'utf8' });
+    const build = spawnSync('pnpm', ['--filter', '@harmony/mcp', 'build'], {
+      encoding: 'utf8',
+      // pnpm is a .cmd file on Windows, which only a shell can run.
+      shell: process.platform === 'win32',
+    });
     if (build.status !== 0 || !existsSync(mcpEntry)) {
       throw new Error(`mcp build failed: ${build.stdout}${build.stderr}`);
     }

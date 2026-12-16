@@ -1,5 +1,13 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { describeActivity, describeCommand, redact, redactText, shortPath } from '../src/redact.js';
+import {
+  describeCommand,
+  describeDoing,
+  describeWish,
+  redact,
+  redactText,
+  shortPath,
+} from '../src/redact.js';
 
 describe('redact', () => {
   const secrets = [
@@ -78,38 +86,50 @@ describe('describeCommand', () => {
   });
 });
 
-describe('describeActivity', () => {
+describe('what people read about a tool call', () => {
   const cwd = '/work/shop';
   it('names files relative to the working folder and never shows contents', () => {
-    expect(
-      describeActivity(
-        'Edit',
-        { file_path: '/work/shop/apps/server/src/x.ts', new_string: 'SECRET=1' },
-        cwd,
-      ),
-    ).toBe('Edit apps/server/src/x.ts');
-    expect(
-      describeActivity('Write', { file_path: '/etc/deep/other/y.conf', content: 'x' }, cwd),
-    ).toBe('Write …/other/y.conf');
+    const edit = { file_path: '/work/shop/apps/server/src/x.ts', new_string: 'SECRET=1' };
+    expect(describeDoing('Edit', edit, cwd)).toBe('Editing apps/server/src/x.ts');
+    expect(describeWish('Edit', edit, cwd)).toBe('Wants to edit apps/server/src/x.ts');
+    const write = { file_path: '/etc/deep/other/y.conf', content: 'x' };
+    expect(describeDoing('Write', write, cwd)).toBe('Writing …/other/y.conf');
     expect(shortPath('/work/shop/a.ts', cwd)).toBe('a.ts');
   });
 
-  it('describes Bash, search, web and subagent calls without their payloads', () => {
-    expect(describeActivity('Bash', { command: 'pnpm test:unit' }, cwd)).toBe(
-      'Bash: pnpm test:unit',
-    );
-    expect(describeActivity('Grep', { pattern: 'TODO' }, cwd)).toBe('Grep TODO');
+  it('shortens Windows paths the same way, whichever separator they use', () => {
+    const short = (file: string) => shortPath(file, 'E:\\work\\shop', path.win32);
+    expect(short('E:\\work\\shop\\src\\x.ts')).toBe('src/x.ts');
+    expect(short('E:/work/shop/src/x.ts')).toBe('src/x.ts');
+    expect(short('C:\\Users\\ada\\private\\other\\y.conf')).toBe('…/other/y.conf');
+    expect(short('C:/Users/ada/private/other/y.conf')).toBe('…/other/y.conf');
+  });
+
+  it('uses what a command says it is for, on both shells', () => {
+    const run = { command: 'pnpm test checkout', description: 'Run the checkout tests.' };
+    for (const shell of ['Bash', 'PowerShell']) {
+      expect(describeDoing(shell, run, cwd)).toBe('Run the checkout tests');
+      expect(describeWish(shell, run, cwd)).toBe('Wants to run the checkout tests');
+      expect(describeDoing(shell, { command: 'ls' }, cwd)).toBe('Running ls');
+      expect(describeWish(shell, { command: 'ls' }, cwd)).toBe('Wants to run a command');
+    }
+    const leak = { command: 'x', description: 'Use token=abc123 to log in' };
+    expect(describeDoing('Bash', leak, cwd)).not.toContain('abc123');
+  });
+
+  it('describes search, web and helper calls without their payloads', () => {
+    expect(describeDoing('Grep', { pattern: 'hunter2' }, cwd)).toBe('Searching the files');
+    const fetch = { url: 'https://user:pw@docs.example.com/a?token=1' };
+    expect(describeDoing('WebFetch', fetch, cwd)).toBe('Reading docs.example.com');
+    expect(describeWish('WebFetch', fetch, cwd)).toBe('Wants to open docs.example.com');
     expect(
-      describeActivity('WebFetch', { url: 'https://user:pw@docs.example.com/a?token=1' }, cwd),
-    ).toBe('WebFetch docs.example.com');
-    expect(
-      describeActivity('Agent', { description: 'B+C worker', prompt: 'long secret prompt' }, cwd),
-    ).toBe('Starting subagent: B+C worker');
+      describeDoing('Agent', { description: 'B+C worker', prompt: 'long secret prompt' }, cwd),
+    ).toBe('Handing over: B+C worker');
   });
 
   it('shows only the name of tools it does not know', () => {
-    expect(describeActivity('mcp__db__query', { sql: 'select password from users' }, cwd)).toBe(
-      'mcp__db__query',
-    );
+    const input = { sql: 'select password from users' };
+    expect(describeDoing('mcp__db__query', input, cwd)).toBe('Using mcp__db__query');
+    expect(describeWish('mcp__db__query', input, cwd)).toBe('Wants to use mcp__db__query');
   });
 });

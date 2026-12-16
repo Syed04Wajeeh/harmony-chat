@@ -1,7 +1,14 @@
 import * as AlertDialog from '@radix-ui/react-alert-dialog';
 import * as Dialog from '@radix-ui/react-dialog';
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useSheetDrag } from '../hooks/useSheetDrag.js';
 import { CloseIcon } from './Icons.js';
+
+/** Holds the last open content while a dialog closes: callers usually clear it at the same moment. */
+const Frozen = memo(
+  ({ children }: { open: boolean; children: ReactNode }) => children,
+  (_, next) => !next.open,
+);
 
 interface ModalProps {
   open: boolean;
@@ -33,6 +40,7 @@ export function Modal({
   useEffect(() => {
     if (open) openedAt.current = Date.now();
   }, [open]);
+  const drag = useSheetDrag(useCallback(() => onOpenChange(false), [onOpenChange]));
 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
@@ -46,17 +54,19 @@ export function Modal({
           }}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
-          <div className="modal-grabber" aria-hidden="true" />
-          <header className={hideTitle ? 'modal-header sr-only' : 'modal-header'}>
-            <Dialog.Title className="modal-title">{title}</Dialog.Title>
-            <Dialog.Close className="icon-button" aria-label="Close">
-              <CloseIcon />
-            </Dialog.Close>
-          </header>
-          {description && (
-            <Dialog.Description className="modal-description">{description}</Dialog.Description>
-          )}
-          {children}
+          <Frozen open={open}>
+            <div className="modal-grabber" aria-hidden="true" {...drag} />
+            <header className={hideTitle ? 'modal-header sr-only' : 'modal-header'} {...drag}>
+              <Dialog.Title className="modal-title">{title}</Dialog.Title>
+              <Dialog.Close className="icon-button" aria-label="Close">
+                <CloseIcon />
+              </Dialog.Close>
+            </header>
+            {description && (
+              <Dialog.Description className="modal-description">{description}</Dialog.Description>
+            )}
+            {children}
+          </Frozen>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -87,20 +97,22 @@ export function ConfirmDialog({
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="overlay" />
         <AlertDialog.Content className="modal modal-dialog modal-confirm">
-          <div className="modal-grabber" aria-hidden="true" />
-          <AlertDialog.Title className="modal-title">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="modal-description">
-            {description}
-          </AlertDialog.Description>
-          <div className="modal-actions">
-            <AlertDialog.Cancel className="button">Cancel</AlertDialog.Cancel>
-            <AlertDialog.Action
-              className={danger ? 'button button-danger' : 'button button-primary'}
-              onClick={onConfirm}
-            >
-              {confirmLabel}
-            </AlertDialog.Action>
-          </div>
+          <Frozen open={open}>
+            <div className="modal-grabber" aria-hidden="true" />
+            <AlertDialog.Title className="modal-title">{title}</AlertDialog.Title>
+            <AlertDialog.Description className="modal-description">
+              {description}
+            </AlertDialog.Description>
+            <div className="modal-actions">
+              <AlertDialog.Cancel className="button">Cancel</AlertDialog.Cancel>
+              <AlertDialog.Action
+                className={danger ? 'button button-danger' : 'button button-primary'}
+                onClick={onConfirm}
+              >
+                {confirmLabel}
+              </AlertDialog.Action>
+            </div>
+          </Frozen>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>

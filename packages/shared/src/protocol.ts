@@ -30,6 +30,7 @@ import { ChannelOverwrite, Role } from './permissions.js';
 import { GuildEmoji, ProfileSummary } from './profile.js';
 import { UserSettings } from './settings.js';
 import { CustomTheme } from './theme.js';
+import { voiceChannelEvent, voiceUserEvents } from './voice.js';
 
 export const MAX_FRAME_BYTES = 16 * 1024;
 export const BACKFILL_LIMIT = 200;
@@ -83,6 +84,7 @@ const channelEvents = [
   z.object({ type: z.literal('typing'), channelId: Id, userId: Id }),
   z.object({ type: z.literal('panel.updated'), channelId: Id, panel: Panel }),
   z.object({ type: z.literal('panel.deleted'), channelId: Id, panelId: Id }),
+  voiceChannelEvent,
 ] as const;
 
 const userEvents = [
@@ -170,6 +172,7 @@ const userEvents = [
     reason: InteractionFailureReason,
     nonce: Nonce.optional(),
   }),
+  ...voiceUserEvents,
 ] as const;
 
 /** One user's presence on the internal bus (Redis); sockets get these inside `presence.batch`. */

@@ -5,6 +5,8 @@ import { api } from '../../api/client.js';
 import { channelPath } from '../../lib/paths.js';
 import { attempt } from '../../store/actions.js';
 import { appStore } from '../../store/store.js';
+import { useVoice } from '../../store/voice.js';
+import { DashboardIcon, HashIcon, SpeakerIcon } from '../Icons.js';
 import { Modal } from '../Overlay.js';
 
 interface Props {
@@ -12,6 +14,17 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
+
+const KINDS = [
+  { kind: 'text', name: 'Text', icon: HashIcon, description: 'Messages, pictures and files.' },
+  { kind: 'voice', name: 'Voice', icon: SpeakerIcon, description: 'Talk to each other live.' },
+  {
+    kind: 'dashboard',
+    name: 'Dashboard',
+    icon: DashboardIcon,
+    description: 'Charts and buttons from bots, and what Claude Code is doing.',
+  },
+] as const;
 
 const slug = (value: string) =>
   value
@@ -24,8 +37,9 @@ export function CreateChannelDialog({ guildId, open, onOpenChange }: Props) {
   const [name, setName] = useState('');
   const [topic, setTopic] = useState('');
   const [isPrivate, setPrivate] = useState(false);
-  const [kind, setKind] = useState<'text' | 'dashboard'>('text');
+  const [kind, setKind] = useState<(typeof KINDS)[number]['kind']>('text');
   const [busy, setBusy] = useState(false);
+  const voiceOn = useVoice((state) => state.enabled);
   const navigate = useNavigate();
 
   async function submit(event: FormEvent) {
@@ -57,30 +71,25 @@ export function CreateChannelDialog({ guildId, open, onOpenChange }: Props) {
       <form onSubmit={(event) => void submit(event)} className="form">
         <fieldset className="field kind-picker">
           <legend>Channel type</legend>
-          <label className="kind-option" data-selected={kind === 'text' || undefined}>
-            <input
-              type="radio"
-              name="channel-kind"
-              checked={kind === 'text'}
-              onChange={() => setKind('text')}
-            />
-            <span>
-              <strong>Text</strong>
-              <small>Messages, files and reactions.</small>
-            </span>
-          </label>
-          <label className="kind-option" data-selected={kind === 'dashboard' || undefined}>
-            <input
-              type="radio"
-              name="channel-kind"
-              checked={kind === 'dashboard'}
-              onChange={() => setKind('dashboard')}
-            />
-            <span>
-              <strong>Dashboard</strong>
-              <small>Charts and controls that bots publish.</small>
-            </span>
-          </label>
+          {KINDS.filter((option) => option.kind !== 'voice' || voiceOn).map((option) => (
+            <label
+              key={option.kind}
+              className="kind-option"
+              data-selected={kind === option.kind || undefined}
+            >
+              <option.icon width={22} height={22} aria-hidden="true" />
+              <span>
+                <strong>{option.name}</strong>
+                <small>{option.description}</small>
+              </span>
+              <input
+                type="radio"
+                name="channel-kind"
+                checked={kind === option.kind}
+                onChange={() => setKind(option.kind)}
+              />
+            </label>
+          ))}
         </fieldset>
         <label className="field">
           <span>Channel name</span>
@@ -106,7 +115,11 @@ export function CreateChannelDialog({ guildId, open, onOpenChange }: Props) {
         <label className="switch-row">
           <span>
             <strong>Private channel</strong>
-            <small>Only people you add can read it.</small>
+            <small>
+              {kind === 'voice'
+                ? 'Only people you add can join it.'
+                : 'Only people you add can read it.'}
+            </small>
           </span>
           <input
             type="checkbox"

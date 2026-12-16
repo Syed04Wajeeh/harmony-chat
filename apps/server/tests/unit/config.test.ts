@@ -27,6 +27,20 @@ describe('loadConfig', () => {
     expect(config.INSTANCE_ID).not.toBe('');
   });
 
+  it('installs voice only when asked, and then insists on a secret', () => {
+    expect(loadConfig(required).VOICE).toBe(false);
+    expect(loadConfig({ ...required, VOICE: '' }).VOICE).toBe(false);
+    expect(loadConfig({ ...required, VOICE: 'other' }).VOICE).toBe(false);
+    expect(() => loadConfig({ ...required, VOICE: 'voice' })).toThrow(/LIVEKIT_API_SECRET/);
+    const config = loadConfig({
+      ...required,
+      VOICE: 'other,voice',
+      LIVEKIT_API_SECRET: 's'.repeat(32),
+    });
+    expect(config.VOICE).toBe(true);
+    expect(config.LIVEKIT_URL).toBe('http://livekit:7880');
+  });
+
   it('coerces PORT from a string', () => {
     expect(loadConfig({ ...required, PORT: '9000' }).PORT).toBe(9000);
   });

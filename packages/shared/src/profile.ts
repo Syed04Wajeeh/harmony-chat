@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DirectoryUser, Id, PresenceEntry } from './chat.js';
 import { isValidEmoji } from './emoji.js';
+import { ProfileLook, ProfileLookPatch } from './look.js';
 
 export const MAX_BIO_LENGTH = 190;
 export const MAX_PRONOUNS_LENGTH = 40;
@@ -10,6 +11,7 @@ export const MAX_THEMES_WITH_PERK = 100;
 export const PERKS = [
   'animated_avatar',
   'profile_banner_image',
+  'profile_styles',
   'cross_server_emoji',
   'larger_uploads',
   'extra_themes',
@@ -23,6 +25,10 @@ export const PERK_LABELS: Record<Perk, { name: string; description: string }> = 
   profile_banner_image: {
     name: 'Banner image',
     description: 'Use an image as your profile banner instead of a color.',
+  },
+  profile_styles: {
+    name: 'Profile styles',
+    description: 'Use avatar decorations, name styles, nameplates, card borders and effects.',
   },
   cross_server_emoji: {
     name: 'Cross-server emoji',
@@ -88,6 +94,8 @@ export const ProfileSummary = z.object({
   statusText: z.string().nullable(),
   statusExpiresAt: z.iso.datetime().nullable(),
   hasPerks: z.boolean(),
+  /** Null when nothing is worn, or while the person lacks the `profile_styles` perk. */
+  look: ProfileLook.nullable(),
 });
 export type ProfileSummary = z.infer<typeof ProfileSummary>;
 
@@ -99,6 +107,8 @@ export const Profile = ProfileSummary.extend({
   avatarOverridden: z.boolean(),
   bannerUrl: z.string().nullable(),
   bannerColor: Color.nullable(),
+  /** With `bannerColor`, the second color of a gradient. */
+  bannerColorEnd: Color.nullable(),
   bio: z.string().nullable(),
   pronouns: z.string().nullable(),
   perks: z.array(Perk),
@@ -126,6 +136,9 @@ export const UpdateProfileBody = z
     avatarAttachmentId: z.uuid().nullable(),
     bannerAttachmentId: z.uuid().nullable(),
     bannerColor: Color.nullable(),
+    bannerColorEnd: Color.nullable(),
+    /** Only the parts being changed; null takes everything off. */
+    look: ProfileLookPatch.nullable(),
     accentColor: Color.nullable(),
     bio: z.string().trim().max(MAX_BIO_LENGTH).nullable(),
     pronouns: z.string().trim().max(MAX_PRONOUNS_LENGTH).nullable(),

@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { NavLink } from 'react-router';
+import { useGlide } from '../hooks/useGlide.js';
 import { guildPath, homePath, HOME } from '../lib/paths.js';
 import { dmUnread, guildUnread, sortGuilds } from '../store/selectors.js';
 import { useApp } from '../store/store.js';
@@ -58,12 +59,14 @@ export function GuildRail({ activeGuildId }: { activeGuildId: string | null }) {
   const guilds = useApp((state) => state.guilds);
   const channels = useApp((state) => state.channels);
   const [creating, setCreating] = useState(false);
+  const rail = useRef<HTMLElement>(null);
+  useGlide(rail, activeGuildId, '.rail-item[data-active] .rail-pill');
   const all = Object.values(channels);
   const dms = dmUnread(all);
 
   return (
     <Tooltip.Provider delayDuration={150} skipDelayDuration={300}>
-      <nav className="guild-rail" data-harmony="guild-rail" aria-label="Servers">
+      <nav ref={rail} className="guild-rail" data-harmony="guild-rail" aria-label="Servers">
         <ul>
           <RailItem
             to={homePath(all)}
@@ -76,7 +79,7 @@ export function GuildRail({ activeGuildId }: { activeGuildId: string | null }) {
               <ChatIcon width={22} height={22} />
             </span>
           </RailItem>
-          <li className="rail-divider" role="separator" />
+          <li className="rail-divider" aria-hidden="true" />
           {sortGuilds(Object.values(guilds)).map((guild) => {
             const summary = guildUnread(all, guild.id);
             return (
@@ -88,7 +91,7 @@ export function GuildRail({ activeGuildId }: { activeGuildId: string | null }) {
                 unread={summary.unread}
                 mentions={summary.mentions}
               >
-                <GuildIcon guild={guild} />
+                <GuildIcon guild={guild} size={48} />
               </RailItem>
             );
           })}

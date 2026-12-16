@@ -46,7 +46,7 @@ export function InteractionItem({
     <li className="message message-local" data-kind={item.kind}>
       <div className="message-row">
         <div className="message-gutter">
-          <Avatar user={author} size={40} />
+          <Avatar user={author} size="message" />
         </div>
         <div className="message-body">
           <div className="message-header">

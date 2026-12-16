@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from 'react';
 
-function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
+export function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: ReactNode }) {
   return (
     <svg
       width="20"
@@ -20,7 +20,8 @@ function Icon({ children, ...props }: SVGProps<SVGSVGElement> & { children: Reac
   );
 }
 
-type P = SVGProps<SVGSVGElement>;
+export type IconProps = SVGProps<SVGSVGElement>;
+type P = IconProps;
 
 export const HashIcon = (p: P) => (
   <Icon {...p}>
@@ -33,6 +34,11 @@ export const DashboardIcon = (p: P) => (
     <rect x="13" y="4" width="7" height="5" rx="1.5" />
     <rect x="13" y="11" width="7" height="9" rx="1.5" />
     <rect x="4" y="14" width="7" height="6" rx="1.5" />
+  </Icon>
+);
+export const SpeakerIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />
   </Icon>
 );
 export const FeedIcon = (p: P) => (
@@ -63,6 +69,16 @@ export const SearchIcon = (p: P) => (
   <Icon {...p}>
     <circle cx="11" cy="11" r="7" />
     <path d="m20 20-3.5-3.5" />
+  </Icon>
+);
+export const PauseIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 6v12M15 6v12" />
+  </Icon>
+);
+export const StopIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="7" y="7" width="10" height="10" rx="1.5" />
   </Icon>
 );
 export const PinIcon = (p: P) => (
@@ -189,6 +205,22 @@ export const MoreIcon = (p: P) => (
 export const PollIcon = (p: P) => (
   <Icon {...p}>
     <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+  </Icon>
+);
+export const GifIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="2.5" y="5" width="19" height="14" rx="3.5" />
+    <path d="M9.5 10.2a2.1 2.1 0 1 0 .2 3.3V12H8.4M12.6 9.8v4.4M15.4 14.2V9.8H18M15.4 12.1h2.1" />
+  </Icon>
+);
+export const PlayIcon = (p: P) => (
+  <Icon {...p}>
+    <path fill="currentColor" d="M8 5.5v13l10.5-6.5z" />
+  </Icon>
+);
+export const StarIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" />
   </Icon>
 );
 export const ModulesIcon = (p: P) => (

@@ -33,6 +33,8 @@ export interface GuildMembersTable {
   user_id: string;
   joined_at: Timestamp;
   nickname: Generated<string | null>;
+  /** A moderator's mute in voice channels. */
+  voice_muted: Generated<boolean>;
 }
 
 export interface RolesTable {
@@ -291,6 +293,8 @@ export interface UserProfilesTable {
   avatar_attachment_id: string | null;
   banner_attachment_id: string | null;
   banner_color: number | null;
+  banner_color_end: number | null;
+  look: ColumnType<unknown, string | undefined, string>;
   accent_color: number | null;
   bio: string | null;
   pronouns: string | null;
@@ -317,7 +321,16 @@ export interface UserPerksTable {
   granted_at: Generated<Date>;
 }
 
+export interface InstanceSettingsTable {
+  key: string;
+  /** Written as a JSON string, read back as the parsed value. */
+  value: ColumnType<unknown, string, string>;
+  updated_by: string | null;
+  updated_at: Generated<Date>;
+}
+
 export interface Database {
+  instance_settings: InstanceSettingsTable;
   user_profiles: UserProfilesTable;
   guild_emoji: GuildEmojiTable;
   user_perks: UserPerksTable;

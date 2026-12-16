@@ -1,4 +1,4 @@
-/* Profiles, custom emoji and perks. Profile colors arrive as --profile-accent / --profile-banner. */
+/* Profiles, custom emoji and perks. The profile's accent arrives as --profile-accent. */
 
 .emoji {
   display: inline-block;
@@ -82,14 +82,20 @@
 .popover.profile {
   width: min(320px, calc(100vw - 32px));
   padding: 0;
-  overflow: hidden;
+  overflow: hidden auto;
   display: block;
+  justify-items: stretch;
+}
+
+.popover.profile .profile-card {
+  border-radius: inherit;
 }
 
 .profile-card {
   --profile-accent: var(--color-accent);
-  --profile-banner: var(--profile-accent);
+  --profile-accent-text: var(--color-accent-contrast);
   position: relative;
+  isolation: isolate;
   background: var(--color-bg-overlay);
   border-top: 0;
 }
@@ -98,7 +104,7 @@
 .profile-banner {
   width: 100%;
   height: 112px;
-  background-color: var(--profile-banner);
+  background-color: var(--profile-accent);
   background-repeat: no-repeat;
   background-size: cover;
   background-position: center;
@@ -114,6 +120,7 @@
 }
 
 .profile-body {
+  position: relative;
   display: grid;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-5) var(--space-5);
@@ -192,6 +199,7 @@
 
 .profile-card .button-primary {
   background: var(--profile-accent);
+  color: var(--profile-accent-text);
 }
 
 .profile-trigger {
@@ -212,6 +220,7 @@
 
 .profile-editor-forms {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -360,7 +369,7 @@
 
 .perk-row {
   display: grid;
-  grid-template-columns: minmax(140px, 1.6fr) repeat(6, minmax(56px, 1fr));
+  grid-template-columns: minmax(140px, 1.6fr) repeat(7, minmax(56px, 1fr));
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) 0;

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id } from './chat.js';
-import { MessageComponents, PanelSlug } from './components.js';
+import { MAX_ACTION_TEXT, MessageComponents, PanelSlug } from './components.js';
 import { Embed, EmbedsInput } from './embeds.js';
 import { PanelView } from './panels.js';
 import { ScheduleSlug } from './schedule.js';
@@ -58,6 +58,8 @@ export const Bot = z.object({
   delivery: z.object({ interactions: DeliveryMode, events: DeliveryMode }),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime().nullable(),
+  /** The servers it was added to. */
+  guildIds: z.array(Id),
 });
 export type Bot = z.infer<typeof Bot>;
 
@@ -259,6 +261,8 @@ export type ActionSource = z.infer<typeof ActionSource>;
 export const InvokeActionBody = z.object({
   source: ActionSource,
   actionId: PanelSlug,
+  /** What was typed into the field of a `takesText` button; refused for any other button. */
+  text: z.string().trim().min(1).max(MAX_ACTION_TEXT).optional(),
   nonce: z.string().min(1).max(64).optional(),
 });
 export type InvokeActionBody = z.infer<typeof InvokeActionBody>;
@@ -288,6 +292,7 @@ export const InteractionPayload = z.discriminatedUnion('type', [
     type: z.literal('action'),
     action: z.object({
       id: PanelSlug,
+      text: z.string().max(MAX_ACTION_TEXT).optional(),
       source: z.discriminatedUnion('kind', [
         z.object({ kind: z.literal('panel'), panelId: Id, key: PanelSlug }),
         z.object({ kind: z.literal('message'), messageId: Id }),

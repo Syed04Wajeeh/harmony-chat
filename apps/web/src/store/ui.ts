@@ -4,6 +4,8 @@ export interface Toast {
   id: number;
   message: string;
   kind: 'error' | 'info';
+  /** Playing its closing animation; removed right after. */
+  leaving?: boolean;
 }
 
 export interface JumpRequest {
@@ -33,6 +35,7 @@ interface UiState {
 
 let nextToastId = 1;
 let jumpSeq = 1;
+const TOAST_EXIT_MS = 200;
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {
@@ -43,10 +46,10 @@ function readFlag(key: string, fallback: boolean): boolean {
   }
 }
 
-export const useUi = create<UiState>()((set) => ({
+export const useUi = create<UiState>()((set, get) => ({
   toasts: [],
   drawer: null,
-  membersOpen: readFlag('harmony.members', true),
+  membersOpen: readFlag('harmony.members', false),
   jump: null,
   highlightId: null,
   channelPanel: null,
@@ -54,9 +57,17 @@ export const useUi = create<UiState>()((set) => ({
   pushToast: (message, kind = 'error') => {
     const id = nextToastId++;
     set((state) => ({ toasts: [...state.toasts.slice(-3), { id, message, kind }] }));
-    setTimeout(() => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })), 6000);
+    setTimeout(() => get().dismissToast(id), 6000);
   },
-  dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+  dismissToast: (id) => {
+    set((state) => ({
+      toasts: state.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)),
+    }));
+    setTimeout(
+      () => set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) })),
+      TOAST_EXIT_MS,
+    );
+  },
   setDrawer: (drawer) => set({ drawer }),
   setMembersOpen: (membersOpen) => {
     try {

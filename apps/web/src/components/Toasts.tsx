@@ -7,7 +7,11 @@ export function Toasts() {
   return (
     <div className="toasts" role="status" aria-live="polite">
       {toasts.map((toast) => (
-        <div key={toast.id} className={`toast toast-${toast.kind}`}>
+        <div
+          key={toast.id}
+          className={`toast toast-${toast.kind}`}
+          data-leaving={toast.leaving || undefined}
+        >
           <span>{toast.message}</span>
           <button className="icon-button" aria-label="Dismiss" onClick={() => dismiss(toast.id)}>
             <CloseIcon width={16} height={16} />

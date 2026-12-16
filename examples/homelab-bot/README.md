@@ -8,8 +8,9 @@ and keys live in files you keep out of git.
 
 - **Dashboard.** Panels in a Dashboard channel: _Containers_ (state and uptime, with Restart, Stop
   or Start buttons for the ones you allow), _Game servers_ (state, CPU, memory, uptime, with power
-  buttons) and _Monitors_ (Kuma). The bot rewrites them every 30 seconds (`refreshSeconds`) and only
-  when something changed.
+  buttons) and _Monitors_ (Kuma). The bot looks every 30 seconds (`refreshSeconds`) and rewrites a
+  panel when something changed, or once a minute, so that Harmony can mark it out of date if the
+  bot stops.
 - **Slash commands.** `/status` and `/games` (answers only you see), and `/start`, `/stop`,
   `/restart` with a `target`: a container name, or a game server by its slug (`core_keeper` for a
   server called "Core Keeper"). Harmony has no autocomplete for options yet, so an unknown target is

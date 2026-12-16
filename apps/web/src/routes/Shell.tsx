@@ -6,21 +6,22 @@ import { ConnectionBanner } from '../components/ConnectionBanner.js';
 import { DrawerLayout } from '../components/DrawerLayout.js';
 import { GuildRail } from '../components/GuildRail.js';
 import { MemberList } from '../components/MemberList.js';
+import { Skeleton } from '../components/Skeleton.js';
 import { Toasts } from '../components/Toasts.js';
 import { useAutoIdle } from '../hooks/useAutoIdle.js';
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js';
 import { useIsDesktop } from '../hooks/useMediaQuery.js';
-import { useVisualViewport } from '../hooks/useVisualViewport.js';
 import { channelPath, guildPath, HOME } from '../lib/paths.js';
 import { lastChannelFor, rememberChannel } from '../lib/storage.js';
 import { loadGuildChannels, loadGuildModules } from '../store/actions.js';
 import { guildChannels, sortDms, sortGuilds } from '../store/selectors.js';
 import { useApp } from '../store/store.js';
 import { useUi } from '../store/ui.js';
+import { useVoice } from '../store/voice.js';
+import { VoiceBar } from '../voice/index.js';
 import { HomeView } from './HomeView.js';
 
 export function Shell() {
-  useVisualViewport();
   useAutoIdle();
   useDocumentTitle();
   const desktop = useIsDesktop();
@@ -34,7 +35,9 @@ export function Shell() {
 
   const inGuild = guildId !== undefined && guildId !== HOME;
   const guild = inGuild ? guilds[guildId] : undefined;
-  const channel = channelId ? channelMap[channelId] : undefined;
+  const voiceOff = useVoice((state) => state.known && !state.enabled);
+  const found = channelId ? channelMap[channelId] : undefined;
+  const channel = found?.kind === 'voice' && voiceOff ? undefined : found;
   const guildHasChannels = inGuild && channels.some((c) => c.guildId === guildId);
 
   useEffect(() => {
@@ -77,7 +80,8 @@ export function Shell() {
   }
   if (inGuild && !guild) return <Navigate replace to="/" />;
   if (inGuild && guild && (!channel || channel.guildId !== guildId) && guildHasChannels) {
-    return <Navigate replace to={guildPath(guildId, channels)} />;
+    const target = guildPath(guildId, channels);
+    if (target !== `/channels/${guildId}` || channelId) return <Navigate replace to={target} />;
   }
   if (guildId === HOME && channelId && (!channel || channel.kind !== 'dm')) {
     return <Navigate replace to={`/channels/${HOME}`} />;
@@ -103,7 +107,11 @@ export function Shell() {
   ) : (
     <div className="empty-state">
       <h2>{guild?.name}</h2>
-      <p>Loading channels…</p>
+      {guildHasChannels ? (
+        <p>Pick a channel from the list.</p>
+      ) : (
+        <Skeleton label="Loading channels…" />
+      )}
     </div>
   );
 
@@ -123,7 +131,10 @@ export function Shell() {
         </div>
       ) : (
         <DrawerLayout left={nav} right={members}>
-          <main className="main-pane">{main}</main>
+          <main className="main-pane">
+            <VoiceBar variant="strip" channelOnScreen={activeChannel?.id ?? null} />
+            {main}
+          </main>
         </DrawerLayout>
       )}
       <Toasts />

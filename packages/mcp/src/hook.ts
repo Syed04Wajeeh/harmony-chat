@@ -7,6 +7,7 @@ import { HarmonyClient } from './client.js';
 import { ConfigError } from './config.js';
 import { intFrom, parseApprovalSettings, requireToken } from './agentd-config.js';
 import { defuseMassMentions } from './format.js';
+import { isShell } from './redact.js';
 import { RunManager, type Run, type RunSnapshot } from './runs.js';
 import { ChannelResolver } from './tools.js';
 
@@ -97,7 +98,7 @@ export function preToolUseOutput(decision: PermissionDecision, reason: string): 
 /** The text a pattern is matched against: a Bash command, or the tool name and its input. */
 export function subjectOf(input: HookInput): string {
   const command = input.tool_input?.command;
-  if (input.tool_name === 'Bash' && typeof command === 'string') return command;
+  if (isShell(input.tool_name) && typeof command === 'string') return command;
   return `${input.tool_name ?? ''} ${JSON.stringify(input.tool_input ?? {}).slice(0, 2000)}`;
 }
 
@@ -119,7 +120,7 @@ export function commandSegments(command: string): string[] {
 /** Whether a tool call needs a person's approval under `pattern`. */
 export function needsApproval(pattern: RegExp, input: HookInput): boolean {
   const command = input.tool_input?.command;
-  if (input.tool_name === 'Bash' && typeof command === 'string') {
+  if (isShell(input.tool_name) && typeof command === 'string') {
     const once = new RegExp(pattern.source, pattern.flags.replace('g', ''));
     return commandSegments(command).some((segment) => once.test(segment));
   }
@@ -140,7 +141,7 @@ function fenced(text: string): string {
 }
 
 export function approvalDetails(input: HookInput): string {
-  const subject = input.tool_name === 'Bash' ? subjectOf(input) : subjectOf(input).trim();
+  const subject = isShell(input.tool_name) ? subjectOf(input) : subjectOf(input).trim();
   const where = input.cwd ? path.basename(input.cwd) : undefined;
   return noMentions(
     [

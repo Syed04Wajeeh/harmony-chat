@@ -1,18 +1,36 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { MAX_ZOOM, clampOffset, cropRect, scaleOf, type CropState } from '../../lib/crop.js';
 import { Modal } from '../Overlay.js';
 
-const VIEWPORT = 240;
-const OUTPUT = 256;
+const SHAPES = {
+  avatar: {
+    title: 'Crop your picture',
+    viewport: { width: 240, height: 240 },
+    output: { width: 256, height: 256 },
+    type: 'image/png',
+  },
+  /** As wide for its height as the strip at the top of a profile card. */
+  banner: {
+    title: 'Crop your banner',
+    viewport: { width: 300, height: 105 },
+    output: { width: 960, height: 336 },
+    type: 'image/webp',
+  },
+} as const;
+
+/** Arrow keys move the picture this many pixels. */
+const STEP = 8;
 
 interface Props {
+  shape: keyof typeof SHAPES;
   file: File | null;
   onCancel: () => void;
   onCropped: (blob: Blob) => void;
 }
 
-/** Drag to position and zoom to size; the result is a square PNG (WebP for animated sources is kept uncropped). */
-export function AvatarCropDialog({ file, onCancel, onCropped }: Props) {
+/** Drag or use the arrow keys to position, and zoom to size. Animated pictures are never sent here: a canvas keeps one frame. */
+export function CropDialog({ shape, file, onCancel, onCropped }: Props) {
+  const { title, viewport, output, type } = SHAPES[shape];
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
@@ -32,7 +50,7 @@ export function AvatarCropDialog({ file, onCancel, onCropped }: Props) {
   }, [file]);
 
   const state: CropState | null = image && {
-    viewport: VIEWPORT,
+    viewport,
     imageWidth: image.naturalWidth,
     imageHeight: image.naturalHeight,
     zoom,
@@ -41,38 +59,61 @@ export function AvatarCropDialog({ file, onCancel, onCropped }: Props) {
   };
   const clamped = state ? clampOffset(state) : { offsetX: 0, offsetY: 0 };
 
-  function move(event: PointerEvent) {
-    if (!drag.current || !state) return;
-    const next = clampOffset({
-      ...state,
-      offsetX: drag.current.ox + event.clientX - drag.current.x,
-      offsetY: drag.current.oy + event.clientY - drag.current.y,
-    });
+  function moveTo(offsetX: number, offsetY: number) {
+    if (!state) return;
+    const next = clampOffset({ ...state, offsetX, offsetY });
     setOffset({ x: next.offsetX, y: next.offsetY });
+  }
+
+  function move(event: PointerEvent) {
+    if (!drag.current) return;
+    moveTo(
+      drag.current.ox + event.clientX - drag.current.x,
+      drag.current.oy + event.clientY - drag.current.y,
+    );
+  }
+
+  function nudge(event: KeyboardEvent) {
+    const steps: Record<string, [number, number]> = {
+      ArrowLeft: [-STEP, 0],
+      ArrowRight: [STEP, 0],
+      ArrowUp: [0, -STEP],
+      ArrowDown: [0, STEP],
+    };
+    const step = steps[event.key];
+    if (!step) return;
+    event.preventDefault();
+    moveTo(clamped.offsetX + step[0], clamped.offsetY + step[1]);
   }
 
   function confirm() {
     if (!image || !state) return;
     const rect = cropRect(state);
     const canvas = document.createElement('canvas');
-    canvas.width = OUTPUT;
-    canvas.height = OUTPUT;
+    canvas.width = output.width;
+    canvas.height = output.height;
     canvas
       .getContext('2d')
-      ?.drawImage(image, rect.x, rect.y, rect.size, rect.size, 0, 0, OUTPUT, OUTPUT);
-    canvas.toBlob((blob) => blob && onCropped(blob), 'image/png');
+      ?.drawImage(
+        image,
+        rect.x,
+        rect.y,
+        rect.width,
+        rect.height,
+        0,
+        0,
+        output.width,
+        output.height,
+      );
+    canvas.toBlob((blob) => blob && onCropped(blob), type, 0.9);
   }
 
   return (
-    <Modal
-      open={file !== null}
-      onOpenChange={(open) => !open && onCancel()}
-      title="Crop your avatar"
-    >
+    <Modal open={file !== null} onOpenChange={(open) => !open && onCancel()} title={title}>
       <div className="crop">
         <div
           className="crop-viewport"
-          style={{ width: VIEWPORT, height: VIEWPORT }}
+          style={viewport}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
             drag.current = {
@@ -84,8 +125,10 @@ export function AvatarCropDialog({ file, onCancel, onCropped }: Props) {
           }}
           onPointerMove={move}
           onPointerUp={() => (drag.current = null)}
-          role="img"
-          aria-label="Drag the picture to position it"
+          onKeyDown={nudge}
+          tabIndex={0}
+          role="application"
+          aria-label="Drag the picture, or use the arrow keys, to position it"
         >
           {image && state && (
             <img
@@ -99,7 +142,7 @@ export function AvatarCropDialog({ file, onCancel, onCropped }: Props) {
               }}
             />
           )}
-          <span className="crop-mask" aria-hidden="true" />
+          {shape === 'avatar' && <span className="crop-mask" aria-hidden="true" />}
         </div>
         <label className="field">
           <span>Zoom</span>

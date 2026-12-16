@@ -147,6 +147,7 @@ export function handleConnection(
         await interactions.invokeAction(user, {
           source: frame.source,
           actionId: frame.actionId,
+          ...(frame.text !== undefined && { text: frame.text }),
           ...(frame.nonce && { nonce: frame.nonce }),
         });
         return;

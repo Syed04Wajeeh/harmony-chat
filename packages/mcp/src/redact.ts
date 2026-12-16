@@ -86,66 +86,118 @@ export function describeCommand(command: string, max = 90): string {
   return clip(text, max);
 }
 
-/** A path relative to the working folder when it is inside it, else its last two segments. */
-export function shortPath(file: string, cwd: string | undefined): string {
+/**
+ * A path relative to the working folder when it is inside it, else its last two segments. Always
+ * shown with forward slashes. Windows accepts both separators, so both are split there.
+ */
+export function shortPath(
+  file: string,
+  cwd: string | undefined,
+  platformPath: typeof path.posix = path,
+): string {
   const clean = redactText(file);
-  if (cwd && path.isAbsolute(clean)) {
-    const rel = path.relative(cwd, clean);
-    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) return clip(rel, 80);
+  const windows = platformPath.sep === '\\';
+  const slashes = (value: string) => (windows ? value.replaceAll('\\', '/') : value);
+  if (cwd && platformPath.isAbsolute(clean)) {
+    const rel = platformPath.relative(cwd, clean);
+    if (rel && !rel.startsWith('..') && !platformPath.isAbsolute(rel)) {
+      return clip(slashes(rel), 80);
+    }
   }
-  const parts = clean.split(path.sep).filter(Boolean);
-  return clip(parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : clean, 80);
+  const parts = slashes(clean).split('/').filter(Boolean);
+  return clip(parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : slashes(clean), 80);
 }
+
+/** The tools that run a shell command; on Windows Claude Code has both. */
+export const isShell = (toolName: string | undefined): boolean =>
+  toolName === 'Bash' || toolName === 'PowerShell';
 
 const str = (value: unknown): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined;
 
-/** "Edit apps/server/src/x.ts", "Bash: pnpm test:unit": what a tool call is doing, safe to show. */
-export function describeActivity(
+const lowerFirst = (text: string) =>
+  /^[A-Z][a-z]/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+
+/** What a shell call says it is for, in the agent's own words (Claude Code asks for them). */
+const purpose = (args: Record<string, unknown>): string | undefined => {
+  const description = str(args.description);
+  return description && clip(oneLine(redactText(description)).replace(/\.$/, ''), 120);
+};
+
+const host = (url: string | undefined): string | undefined => {
+  try {
+    return url ? new URL(url).host : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * What a tool call is doing, safe to show: "Editing src/x.ts". MCP and other tools are only named,
+ * because their input could be anything.
+ */
+export function describeDoing(
   toolName: string | undefined,
   input: Record<string, unknown> | undefined,
   cwd: string | undefined,
 ): string {
-  const tool = toolName ?? 'tool';
   const args = input ?? {};
-  const file = str(args.file_path) ?? str(args.notebook_path) ?? str(args.path);
-  switch (tool) {
-    case 'Bash': {
-      const command = str(args.command);
-      return command ? `Bash: ${describeCommand(command)}` : 'Bash';
-    }
+  const target = str(args.file_path) ?? str(args.notebook_path) ?? str(args.path);
+  const file = target ? shortPath(target, cwd) : 'a file';
+  if (isShell(toolName)) {
+    const command = str(args.command);
+    return purpose(args) ?? (command ? `Running ${describeCommand(command)}` : 'Running a command');
+  }
+  switch (toolName) {
     case 'Edit':
     case 'MultiEdit':
-    case 'Write':
     case 'NotebookEdit':
+      return `Editing ${file}`;
+    case 'Write':
+      return `Writing ${file}`;
     case 'Read':
-      return file ? `${tool} ${shortPath(file, cwd)}` : tool;
+      return `Reading ${file}`;
     case 'Glob':
-    case 'Grep': {
-      const pattern = str(args.pattern);
-      return pattern ? `${tool} ${clip(oneLine(redactText(pattern)), 50)}` : tool;
-    }
-    case 'WebFetch': {
-      const url = str(args.url);
-      try {
-        return url ? `WebFetch ${new URL(url).host}` : tool;
-      } catch {
-        return tool;
-      }
-    }
-    case 'WebSearch': {
-      const query = str(args.query);
-      return query ? `WebSearch ${clip(oneLine(redactText(query)), 60)}` : tool;
-    }
+    case 'Grep':
+      return 'Searching the files';
+    case 'WebFetch':
+      return `Reading ${host(str(args.url)) ?? 'a web page'}`;
+    case 'WebSearch':
+      return 'Searching the web';
     case 'Agent':
     case 'Task': {
-      const description = str(args.description);
-      return description
-        ? `Starting subagent: ${clip(oneLine(redactText(description)), 70)}`
-        : 'Starting a subagent';
+      const description = purpose(args);
+      return description ? `Handing over: ${lowerFirst(description)}` : 'Starting a helper';
     }
     default:
-      // MCP and other tools: the name only, their input could be anything.
-      return clip(tool, 60);
+      return `Using ${clip(toolName ?? 'a tool', 60)}`;
+  }
+}
+
+/** The same as a request: "Wants to run the checkout tests". */
+export function describeWish(
+  toolName: string | undefined,
+  input: Record<string, unknown> | undefined,
+  cwd: string | undefined,
+): string {
+  const args = input ?? {};
+  if (isShell(toolName)) return `Wants to ${lowerFirst(purpose(args) ?? 'run a command')}`;
+  const target = str(args.file_path) ?? str(args.notebook_path) ?? str(args.path);
+  const file = target ? shortPath(target, cwd) : 'a file';
+  switch (toolName) {
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return `Wants to edit ${file}`;
+    case 'Write':
+      return `Wants to write ${file}`;
+    case 'Read':
+      return `Wants to read ${file}`;
+    case 'WebFetch':
+      return `Wants to open ${host(str(args.url)) ?? 'a web page'}`;
+    case 'WebSearch':
+      return 'Wants to search the web';
+    default:
+      return `Wants to use ${clip(toolName ?? 'a tool', 60)}`;
   }
 }

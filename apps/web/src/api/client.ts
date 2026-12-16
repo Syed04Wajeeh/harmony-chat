@@ -1,4 +1,6 @@
 import {
+  AgentSetupCode,
+  AgentSetupStatus,
   Attachment,
   DirectoryResponse,
   LobbyResponse,
@@ -52,6 +54,7 @@ import {
   RotatedSigningSecret,
   RotatedToken,
   Role,
+  type AgentSetupChoices,
   type CreateBotBody,
   type CreateChannelBody,
   type CreateRoleBody,
@@ -71,6 +74,13 @@ import {
   type UpdateProfileBody,
   type Perk,
   type UserStatus,
+  VoiceAdminInfo,
+  VoiceInfo,
+  VoicePass,
+  type JoinVoiceBody,
+  type ModerateVoiceBody,
+  type UpdateVoiceSettingsBody,
+  type VoiceSelfBody,
 } from '@harmony/shared';
 
 export class ApiError extends Error {
@@ -154,6 +164,19 @@ export const api = {
   lobby: () => request('/api/admin/lobby', { schema: LobbyResponse }),
   setLobby: (guildId: string | null) =>
     request('/api/admin/lobby', { method: 'PUT', body: { guildId }, schema: LobbyResponse }),
+  voice: () => request('/api/voice', { schema: VoiceInfo }),
+  joinVoice: (channelId: string, body: JoinVoiceBody) =>
+    request(`/api/voice/channels/${channelId}/join`, { method: 'POST', body, schema: VoicePass }),
+  updateVoiceSelf: (body: VoiceSelfBody) => request('/api/voice/me', { method: 'PATCH', body }),
+  leaveVoice: (session: string) =>
+    request(`/api/voice/me?session=${session}`, { method: 'DELETE' }),
+  moderateVoice: (channelId: string, userId: string, body: ModerateVoiceBody) =>
+    request(`/api/voice/channels/${channelId}/members/${userId}`, { method: 'PATCH', body }),
+  disconnectVoice: (channelId: string, userId: string) =>
+    request(`/api/voice/channels/${channelId}/members/${userId}`, { method: 'DELETE' }),
+  voiceAdmin: () => request('/api/admin/voice', { schema: VoiceAdminInfo }),
+  updateVoiceAdmin: (body: UpdateVoiceSettingsBody) =>
+    request('/api/admin/voice', { method: 'PATCH', body, schema: VoiceAdminInfo }),
   sendInvites: (guildId: string, userIds: string[]) =>
     request(`/api/guilds/${guildId}/invites/send`, {
       method: 'POST',
@@ -327,9 +350,8 @@ export const api = {
   unpin: (id: string) => request(`/api/messages/${id}/pin`, { method: 'DELETE', schema: Message }),
   pins: async (channelId: string, signal?: AbortSignal) =>
     (await request(`/api/channels/${channelId}/pins`, { schema: PinsResponse, signal })).messages,
-  panels: async (channelId: string, signal?: AbortSignal) =>
-    (await request(`/api/channels/${channelId}/panels`, { schema: ListPanelsResponse, signal }))
-      .panels,
+  panels: (channelId: string, signal?: AbortSignal) =>
+    request(`/api/channels/${channelId}/panels`, { schema: ListPanelsResponse, signal }),
   setPanelPinned: (id: string, pinned: boolean) =>
     request(`/api/panels/${id}`, { method: 'PATCH', body: { pinned }, schema: Panel }),
   deletePanel: (id: string) => request(`/api/panels/${id}`, { method: 'DELETE' }),
@@ -350,6 +372,10 @@ export const api = {
     request('/api/bots', { method: 'POST', body, schema: CreatedBot }),
   updateBot: (id: string, body: UpdateBotBody) =>
     request(`/api/bots/${id}`, { method: 'PATCH', body, schema: Bot }),
+  createAgentSetup: (botId: string, body: AgentSetupChoices) =>
+    request(`/api/bots/${botId}/agent-setup`, { method: 'POST', body, schema: AgentSetupCode }),
+  agentSetupWaiting: async (botId: string, signal?: AbortSignal) =>
+    (await request(`/api/bots/${botId}/agent-setup`, { schema: AgentSetupStatus, signal })).waiting,
   deleteBot: (id: string) => request(`/api/bots/${id}`, { method: 'DELETE' }),
   rotateBotToken: async (id: string) =>
     (await request(`/api/bots/${id}/token`, { method: 'POST', schema: RotatedToken })).token,

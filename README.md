@@ -6,13 +6,13 @@ Self-hosted team chat: servers, channels, DMs, roles, polls, bots and webhooks, 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6.svg)
 
-![Harmony on desktop: a server with channels, a reply thread, reactions, a file attachment and a member list](docs/screenshots/desktop-channel.png)
+![Harmony on desktop: a server with channels, messages, a file attachment and who is online](docs/screenshots/desktop-channel.png)
 
 <table>
   <tr>
     <td><img src="docs/screenshots/desktop-light-channel.png" alt="Light theme"><br><sub>Light theme</sub></td>
     <td><img src="docs/screenshots/mobile-channel.png" alt="Mobile layout" width="200"><br><sub>Phone layout</sub></td>
-    <td><img src="docs/screenshots/desktop-theme-editor.png" alt="Theme editor with contrast checker"><br><sub>Theme editor and contrast checker</sub></td>
+    <td><img src="docs/screenshots/desktop-theme-maker.png" alt="Making a theme"><br><sub>Making a theme from a look and a color</sub></td>
     <td><img src="docs/screenshots/desktop-roles.png" alt="Role editor"><br><sub>Roles</sub></td>
   </tr>
   <tr>
@@ -75,11 +75,13 @@ More: the [API](docs/api/protocol.md), [bot security](docs/security/trust-model.
 
 An [MCP server](packages/mcp/README.md) lets agents such as Claude Code read channels, post and ask people questions, using an ordinary bot token. An agent can ask for approval with Approve and Deny buttons and show a live run panel with a Cancel button. A Claude Code hook sends risky commands to a person before they run, and bot-to-bot reply chains are capped so two agents can't talk forever ([guide](docs/agents.md)).
 
-The [agent control room](docs/agents.md#agent-control-room) shows every Claude Code session and each of its subagents as a panel, and people can stop, pause or steer them from chat.
+The [agent control room](docs/agents.md#agent-control-room) shows every Claude Code session as one card, says when one needs you, and lets people answer its permission questions, send it notes, pause it and stop it. A **Connect Claude Code** button sets up a computer with one pasted line.
 
 ### Modules
 
-Reactions, pins, search, uploads, polls, custom emoji and a coin flip are all modules. A module is a folder that registers routes, WebSocket frames, slash commands, migrations, message data and settings through a typed context. A test checks that the send path costs the same with and without them. Polls are the full example, with server code, tables and UI ([modules](docs/modules.md)).
+Reactions, pins, search, uploads, polls, GIFs, custom emoji and a coin flip are all modules. A module is a folder that registers routes, WebSocket frames, slash commands, migrations, message data and settings through a typed context. A test checks that the send path costs the same with and without them. Polls are the full example, with server code, tables and UI ([modules](docs/modules.md)).
+
+GIFs stay hidden until an instance admin adds a free KLIPY key under User settings, GIFs ([how, and what KLIPY gets to see](docs/modules.md#gifs)).
 
 ### Roles and permissions
 
@@ -87,7 +89,7 @@ Roles have positions and per-channel overwrites. One pure function resolves them
 
 ### Customization
 
-Themes are validated data over an allowlist of tokens, with a contrast checker that can fix colors for you. Custom CSS is opt-in and sanitized on both the server and the client. There are also profiles, custom emoji, server branding and perks an admin can grant ([customization](docs/customization.md), [theming](docs/theming.md)).
+Make a theme by picking a look and a color; Harmony works out the rest and keeps the text readable. Themes are validated data over an allowlist of tokens, and every color can still be set by hand. Custom CSS is opt-in and sanitized on both the server and the client. There are also profiles, custom emoji, server branding and perks an admin can grant ([customization](docs/customization.md), [theming](docs/theming.md)).
 
 ### Desktop app
 
@@ -170,7 +172,9 @@ tailscale serve --bg --https=18470 http://127.0.0.1:8470
 
 `ALLOWED_LOGINS` (comma-separated) limits access to specific tailnet users. Leave it empty to let anyone on the tailnet in. The first person to sign in becomes the instance admin and gets a starter server. Everyone after that joins no server until the admin picks a lobby server (Settings, Instance), but they can find each other under Home, All members, and invite people to a server by DM. To call the API without Serve, send the header Serve would add: `curl -H 'Tailscale-User-Login: you@example.com' http://127.0.0.1:8470/api/me`.
 
-To update later, run `scripts/deploy.sh`. It rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
+Voice channels are optional and off. To add them, run `scripts/voice.sh on` and then `scripts/deploy.sh`; [docs/voice.md](docs/voice.md) has the details, including the one UDP port they use on your tailnet.
+
+To update later, save the database with `scripts/backup.sh` and run `scripts/deploy.sh`; [docs/upgrading.md](docs/upgrading.md) has the steps and the way back. The script rebuilds, recreates the containers, and restarts the proxies when their bind-mounted config has changed, which compose doesn't notice on its own. Scripts on the host reach Harmony at `127.0.0.1:8471`; see [docs/integrations.md](docs/integrations.md).
 
 ## Local development
 
@@ -195,7 +199,7 @@ Then open http://localhost:5173. In development a `dev_login=name@example.com` c
 
 | Command                 | Covers                                                                                                                                                                                            | Count                                                           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| `pnpm test:unit`        | Pure logic, permissions, theme and CSS sanitizing, SSRF rules, the web store and components (Vitest, Testing Library), desktop page                                                               | 1246 (732 server, 276 web, 27 desktop, 148 mcp, 63 homelab bot) |
+| `pnpm test:unit`        | Pure logic, permissions, theme and CSS sanitizing, SSRF rules, the web store and components (Vitest, Testing Library), desktop page                                                               | 1270 (732 server, 295 web, 27 desktop, 153 mcp, 63 homelab bot) |
 | `pnpm test:integration` | Real Postgres, Redis and nginx via Testcontainers (needs Docker): migrations, REST, the hub with two instances, webhooks, bots, the worker, modules                                               | 472                                                             |
 | `pnpm test:e2e`         | Playwright against the dev stack: two users, mobile drawer and long-press sheet, uploads, polls, roles, profiles, webhooks, bots; needs `playwright install chromium`                             | specs in `apps/web/e2e`, run in CI                              |
 | `pnpm load:test`        | k6 and Node scripts against an isolated two-instance stack (`pnpm load:up` first, `pnpm load:down` after); also `pnpm load:failover`. Steps: [docs/performance.md](docs/performance.md#reproduce) | see [performance](docs/performance.md)                          |
@@ -217,7 +221,7 @@ deploy/
 loadtest/      k6 scenarios, failover and cross-instance scripts, raw results
 examples/      echo bot, homelab operations bot, Uptime Kuma recipe, curl script for webhooks
 docs/          API, security, performance, modules, permissions, theming, screenshots
-scripts/       deploy.sh, check-links.mjs
+scripts/       deploy.sh, backup.sh, restore.sh, voice.sh, check-links.mjs
 ```
 
 ## Documentation
@@ -235,6 +239,7 @@ scripts/       deploy.sh, check-links.mjs
 | [docs/customization.md](docs/customization.md)                 | What users, server managers and admins can change                                                                                                     |
 | [docs/integrations.md](docs/integrations.md)                   | The machine ingress, webhook presets and templates, gateway bots, panels, schedules                                                                   |
 | [docs/agents.md](docs/agents.md)                               | The MCP server, approvals, run panels, the Claude Code hook and bot loop limits                                                                       |
+| [docs/voice.md](docs/voice.md)                                 | Voice channels, camera and screen sharing: turning them on and off, the network they need, what they cost, how they are built                         |
 | [CHANGELOG.md](CHANGELOG.md)                                   | What changed in each release, with migration notes                                                                                                    |
 | [examples/](examples/uptime-kuma.md)                           | [Uptime Kuma](examples/uptime-kuma.md), [echo bot](examples/echo-bot/README.md), [homelab bot](examples/homelab-bot/README.md), `post-from-script.sh` |
 | [apps/desktop/README.md](apps/desktop/README.md)               | Building, releasing and signing the desktop app                                                                                                       |
@@ -254,7 +259,7 @@ The installers aren't code-signed. On Windows, SmartScreen shows "Unknown publis
 - Unread counts don't scale with total messages in some data shapes. With 599,998 messages packed into a few busy channels, `GET /api/guilds` took 221 ms at p50. The analysis, an index I rejected, and a proposed counter design are in [docs/performance.md](docs/performance.md#unread-counts-analysis-only-not-fixed). It isn't fixed yet.
 - Presence can lag by up to a second (the batch window, `PRESENCE_BATCH_MS`). I haven't measured that end to end.
 - Messages aren't end-to-end encrypted, so the server can read them. What you're trusting in the host and in Tailscale's control plane is written up in the [trust model](docs/security/trust-model.md#what-we-trust-residual-risk).
-- There's no voice or video.
+- Voice, camera and screen sharing are optional and work only for people on the tailnet. They are not recorded and not end-to-end encrypted ([docs/voice.md](docs/voice.md)).
 - Embed images load straight from the sender's URL, so that image host sees readers' IP addresses ([NOTES](NOTES.md)).
 - The desktop installers are unsigned (see above).
 
@@ -264,7 +269,6 @@ The installers aren't code-signed. On Windows, SmartScreen shows "Unknown publis
 - A developer console and an OpenAPI description of the REST API.
 - ChatOps workflows.
 - Sandboxed scripting (webhook templates are data only today).
-- Voice and video.
 - Maintained unread counters, if the measured unread cost starts to matter.
 
 ## License

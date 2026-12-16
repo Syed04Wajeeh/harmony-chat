@@ -1,7 +1,9 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Link, Navigate, NavLink, Outlet, useMatch, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router';
+import { useGlide } from '../../hooks/useGlide.js';
 import { useIsDesktop } from '../../hooks/useMediaQuery.js';
 import { ArrowLeftIcon, ChevronRightIcon, CloseIcon } from '../Icons.js';
+import { VoiceBar } from '../../voice/index.js';
 import { Toasts } from '../Toasts.js';
 
 export interface SettingsNavItem {
@@ -27,6 +29,8 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
   const desktop = useIsDesktop();
   const atRoot = useMatch({ path: base, end: true }) !== null;
   const navigate = useNavigate();
+  const nav = useRef<HTMLElement>(null);
+  useGlide(nav, useLocation().pathname, '.settings-link[aria-current="page"]', '::after');
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -45,7 +49,7 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
     <div className="app settings">
       <div className="settings-layout">
         {(desktop || atRoot) && (
-          <nav className="settings-nav" aria-label={`${title} sections`}>
+          <nav ref={nav} className="settings-nav" aria-label={`${title} sections`}>
             <h1 className="settings-title">{title}</h1>
             {subtitle && <p className="settings-subtitle">{subtitle}</p>}
             {groups.map((group) => (
@@ -75,13 +79,14 @@ export function SettingsLayout({ title, subtitle, base, items }: LayoutProps) {
         <button
           type="button"
           className="settings-close"
-          aria-label="Close settings"
+          aria-label={desktop ? 'Close settings, Esc' : 'Close settings'}
           onClick={() => void navigate('/')}
         >
           <CloseIcon width={22} height={22} />
           {desktop && <span aria-hidden="true">ESC</span>}
         </button>
       </div>
+      <VoiceBar variant="strip" />
       <Toasts />
     </div>
   );

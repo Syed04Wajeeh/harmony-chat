@@ -185,7 +185,8 @@ device agrees; the shapes are the `UserSettings`, `CustomTheme` and `ThemeInput`
 Response `200` `{ appearance, behavior, version, updatedAt }`. A user who never saved gets the
 defaults at `version: 0`. `appearance` holds `mode` (`system`/`dark`/`light`), `themeId` (a preset
 id or one of your theme ids), `density`, `panels`, `fontScale` (0.875 to 1.25), `messageFont`,
-`useGuildAccent`, `reducedMotion` (`system`/`on`/`off`), `customCssEnabled` and `customCss`.
+`useGuildAccent`, `reducedMotion` (`system`/`on`/`off`),
+`showLooks` (other people's profile looks), `customCssEnabled` and `customCss`.
 `behavior` holds `timeFormat`, `showAvatars`, `messageGrouping`, `memberListDefault`,
 `sendOnEnter`, `linkPreviews` (reserved) and `autoIdleMinutes`.
 
@@ -246,9 +247,10 @@ admins), archived channels excluded.
 
 ### `POST /api/guilds/:id/channels`
 
-Needs `create_channels`. Body `{ "name": "dev-chat", "topic"?: string (<=256), "isPrivate"?: boolean, "kind"?: "text" | "dashboard" }`
+Needs `create_channels`. Body `{ "name": "dev-chat", "topic"?: string (<=256), "isPrivate"?: boolean, "kind"?: "text" | "dashboard" | "voice" }`
 (`kind` defaults to `text`; a `dashboard` channel shows panels instead of messages and refuses
-messages with `400 dashboard_channel`);
+messages with `400 dashboard_channel`; a `voice` channel refuses them with `400 voice_channel` and
+can only be created while [voice](#voice) is on, `404 voice_off` otherwise);
 `name` matches `^[a-z0-9-]{1,32}$` and is unique within the guild. Response `201` ChannelSummary.
 A public channel appears for every member who holds `view_channel` (`channel.joined`); a private one
 is created with an @everyone deny and an allow for you, and appears for you, the owner and instance
@@ -577,11 +579,24 @@ kind `dashboard` shows its panels instead of a message list; in a text channel t
 in a strip above the messages. Guide with examples: [integrations](../integrations.md#panels-and-buttons).
 
 `Panel` = `{id, channelId, botId, key, view, version, pinned, position, createdAt, updatedAt}`.
-`version` starts at 1 and grows with every change. `PanelView` = `{title?: string (<=100), blocks: Block[] (1..24)}`,
+`version` starts at 1 and grows with every change. `PanelView` = `{title?: string (<=100), headline?: {text (<=120), tone?}, refreshSeconds?: 5..604800, blocks: Block[] (1..24)}`,
 the whole view at most 64 KiB serialized. Every block has an optional `id` (slug, unique in the view)
-and `span` (`1`, `2` or `"full"`). Block types: `stat`, `chart`, `table`, `status`, `progress`, `kv`,
-`markdown` and `actions`; the limits are in `PANEL_LIMITS` in
-[`panels.ts`](../../packages/shared/src/panels.ts). A `Button` = `{id (slug), label (<=40), style?: primary | secondary | danger, confirm?: {title, body?, confirmLabel?}, requiredPermission?: <permission key>}`.
+`span` (`1`, `2` or `"full"`) and `details` (boolean). Block types: `stat`, `chart`, `table`, `status`, `progress`, `kv`,
+`markdown`, `actions` and `agent`; the limits are in `PANEL_LIMITS` in
+[`panels.ts`](../../packages/shared/src/panels.ts). `headline` is the line people read first, also when a
+pinned panel is folded; without it the client names the worst status or stat, or says that all is OK.
+A block with `details: true` waits behind **Show details**, one with `false` is always shown; without
+it the client shows numbers, problems, the first chart and a single row of buttons, and folds the
+rest unless it is short. `refreshSeconds` is how often the bot rewrites the panel: after three missed
+turns (and at least a minute) people see that it is out of date. A `Button` = `{id (slug), label (<=40), style?: primary | secondary | danger, confirm?: {title, body?, confirmLabel?}, requiredPermission?: <permission key>}`.
+
+An `agent` block shows one AI agent as a card: `state` (`needs_you`, `working`, `paused`, `stopping`,
+`done`, `ended`), `headline`, `project`, `startedAt`, and optionally `doing`, `result`, `endedAt`,
+`requests` (questions with their own `buttons`), `helpers` (rows for subagents, each with a `state`,
+`facts`, `controls` and a `note`), `controls` (buttons), `note`, `facts` (key and value pairs) and
+`log` (`{at, text}`). A `note` is a text button: `{id, label, takesText: true, placeholder, requiredPermission?}`,
+drawn as a text field. Button ids are unique in the view, wherever they are. A dashboard channel puts
+agent cards that need someone first and folds finished ones.
 
 ### Bot endpoints (scope `panels.write`)
 
@@ -597,11 +612,11 @@ writer of its own panels. People get `403 bots_only`. Per-bot limit: `PANEL_RATE
 
 ### User endpoints
 
-| Endpoint                       | Behavior                                                                                                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/channels/:id/panels` | `{panels: Panel[]}` in display order; needs membership of the channel (`view_channel`). Bots with `channels.read` may read too. |
-| `PATCH /api/panels/:panelId`   | `{pinned}`; `manage_channels` or the channel's creator.                                                                         |
-| `DELETE /api/panels/:panelId`  | Same rule; `204`.                                                                                                               |
+| Endpoint                       | Behavior                                                                                                                                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/channels/:id/panels` | `{panels: Panel[], gatewayBotIds: string[]}`, panels in display order; `gatewayBotIds` are the bots among them with the `commands` scope and no interactions URL, whose buttons only work while they are connected; needs membership of the channel (`view_channel`). Bots with `channels.read` may read too. |
+| `PATCH /api/panels/:panelId`   | `{pinned}`; `manage_channels` or the channel's creator. `updatedAt` stays: it is the age of the bot's data.                                                                                                                                                                                                   |
+| `DELETE /api/panels/:panelId`  | Same rule; `204`.                                                                                                                                                                                                                                                                                             |
 
 ### Frames
 
@@ -622,11 +637,13 @@ the panels they have cached after a reconnect.
 ### Buttons
 
 `POST /api/interactions/actions` (humans only; also the `action.invoke` frame) takes
-`{source: {panelId} | {messageId}, actionId, nonce?}` and answers `202 {interactionId}`. The server
+`{source: {panelId} | {messageId}, actionId, text?, nonce?}` and answers `202 {interactionId}`. The server
 checks, in order: the rate limit (`ACTION_RATE_MAX` per `ACTION_RATE_WINDOW_SECONDS`), that the
 panel or message exists, that the caller is in the channel and may `view_channel`, that the button
 exists **in the current version** of the panel or message (`404 unknown_action`), and the button's
-`requiredPermission` if any (`403 missing_permission`). It then stores an `interactions` row with
+`requiredPermission` if any (`403 missing_permission`). `text` (1 to 1000 characters) is required for
+a button with `takesText` and refused for any other (`400 invalid_action_text`); it goes to the bot as
+`action.text` and is not stored. It then stores an `interactions` row with
 `type = 'action'` and calls the bot's interactions URL exactly as for a command (signed, 3 s
 deadline, deferred answers and follow-ups through the interaction token). The bot needs the
 `commands` scope for the URL to be accepted.
@@ -725,12 +742,14 @@ not replayed: after downtime a schedule runs once.
 
 ```ts
 ProfileSummary = { accentColor: int|null, statusEmoji: string|null, statusText: string|null,
-                   statusExpiresAt: iso|null, hasPerks: boolean }
+                   statusExpiresAt: iso|null, hasPerks: boolean, look: ProfileLook|null }
+ProfileLook    = { decoration, nameplate, border, effect, nameFont: id|null,
+                   nameColors: [int] | [int, int] | null }   // ids: packages/shared/src/look.ts
 Profile        = ProfileSummary & { userId, avatarUrl, providerAvatarUrl, avatarOverridden,
-                   bannerUrl, bannerColor: int|null, bio: string|null, pronouns: string|null,
+                   bannerUrl, bannerColor: int|null, bannerColorEnd: int|null, bio: string|null, pronouns: string|null,
                    perks: Perk[] }   // perks = explicit grants only
-Perk           = "animated_avatar" | "profile_banner_image" | "cross_server_emoji"
-               | "larger_uploads" | "extra_themes" | "custom_status_emoji"
+Perk           = "animated_avatar" | "profile_banner_image" | "profile_styles"
+               | "cross_server_emoji" | "larger_uploads" | "extra_themes" | "custom_status_emoji"
 GuildEmoji     = { id, guildId, name, animated, url, createdBy, createdByName, createdAt }
 ```
 
@@ -744,16 +763,19 @@ status is cleared on read.
 ### `PATCH /api/me/profile`
 
 Humans only. Body (every field optional, `null` clears): `avatarAttachmentId`,
-`bannerAttachmentId`, `bannerColor` and `accentColor` (0..16777215), `bio` (at most 190
+`bannerAttachmentId`, `bannerColor`, `bannerColorEnd` (the other end of a blend) and `accentColor`
+(0..16777215), `look` (only the parts you send change; `null` takes everything off), `bio` (at most 190
 characters, rendered with the message Markdown subset), `pronouns` (at most 40), and
 `status: { emoji, text (at most 128), duration: "30m"|"1h"|"4h"|"today"|"never", tzOffsetMinutes? } | null`.
 Attachments must be your own unattached uploads. Response `204`.
 
 - A `null` `avatarAttachmentId` removes the override and restores the Tailscale picture.
 - `403 perk_required` for an animated avatar without `animated_avatar`, a banner image without
-  `profile_banner_image`, or a custom emoji in the status without `custom_status_emoji` (and
+  `profile_banner_image`, putting on any part of a look without `profile_styles`, or a custom emoji in the status without `custom_status_emoji` (and
   membership of the emoji's server).
 - `400 avatar_too_large` over 8 MB.
+- `look` is `null` for everyone while its owner lacks `profile_styles`. It stays stored and comes back
+  with the perk. Clients should ignore ids they do not know.
 
 ### `GET /api/me/emoji`
 
@@ -808,6 +830,53 @@ and `-exclude` work. Matching is on whole words with no stemming. `channelId` na
 channel (not a member: empty result). Page by passing the last returned id as `before`.
 Response `200` `{ "messages": Message[], "hasMore": boolean }` (newest first, unlike history).
 Provided by the `search` module: guilds that switched it off are left out of the results.
+
+## Voice
+
+Optional and off by default; setup and behavior are in [voice.md](../voice.md). While voice is not
+installed or switched off, `GET /api/voice` answers `enabled: false` and everything else here answers
+`404 voice_off`. Humans only. `session` is a random id (`[A-Za-z0-9-]{8,64}`) that a client makes up
+per tab or window; the newest one that joins has the call.
+
+```jsonc
+// VoiceMember. canSpeak is false without speak_voice or while mutedByModerator. camera and screen:
+// what they send. watching: the people in this channel whose shared screen they have open.
+{ "userId": "7", "muted": false, "deafened": false, "canSpeak": true, "mutedByModerator": false,
+  "camera": false, "screen": true, "watching": ["9"], "joinedAt": "2026-12-13T18:00:00.000Z" }
+
+// VoiceRoom. rev only grows: drop a room whose rev is lower than the one you have.
+{ "channelId": "31", "rev": 1797189705276, "members": [ { "...VoiceMember": "..." } ] }
+```
+
+| Endpoint                                         | Body or query                              | Answer                                                                                                                                                                                                                |
+| ------------------------------------------------ | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/voice`                                 |                                            | `{ enabled, maxPerChannel, camera, screen, maxQuality, rooms, rev }`: the voice channels you can see that have someone in them; every other one is empty as of `rev`                                                  |
+| `POST /api/voice/channels/:id/join`              | `{ session, muted?, deafened? }`           | `{ channelId, token, canSpeak, canCamera, canScreen }`. `403 missing_permission`, `409 voice_channel_full` or `voice_full`, `503 voice_unreachable`, `429` after 20 in a minute                                       |
+| `PATCH /api/voice/me`                            | `{ session, muted, deafened, watching? }`  | `204`. What the others see; the client itself stops sending sound. `watching` is a list of user ids; left out, it stays as it was                                                                                     |
+| `DELETE /api/voice/me?session=`                  |                                            | `204`. Leaves; does nothing if another session has the call                                                                                                                                                           |
+| `PATCH /api/voice/channels/:id/members/:userId`  | `{ muted?, channelId?, stopVideo?: true }` | `204`. Needs `moderate_voice` and a higher rank. `muted` holds in the whole server until undone. `stopVideo` ends their camera and shared screen once; they can start again. `404 not_in_voice`, `403 role_hierarchy` |
+| `DELETE /api/voice/channels/:id/members/:userId` |                                            | `204`. Takes them out of the call; same checks                                                                                                                                                                        |
+| `GET /api/admin/voice`                           |                                            | Instance admins: `{ installed, reachable, connected, settings: { enabled, maxPerChannel, maxTotal, camera, screen, maxQuality } }`. `maxQuality` is `720`, `1080` or `1440`, for shared screens                       |
+| `PATCH /api/admin/voice`                         | any of the settings                        | The same. Switching `enabled` off ends every call, `camera` or `screen` every picture of that kind                                                                                                                    |
+| `POST /api/voice/webhook`                        | LiveKit's signed event                     | Not for clients. `401 invalid_signature`                                                                                                                                                                              |
+
+The `token` is a LiveKit access token, valid for 60 seconds. Connect a LiveKit client to
+`wss://<origin>/livekit` with it and with no ICE servers. The token allows the sources that
+`canSpeak`, `canCamera` and `canScreen` name; LiveKit tells a connected client when they change.
+Subscribe to a shared screen only when its viewer asked for it.
+
+### Frames
+
+| Frame                                                                 | Sent to                  | Meaning                                                                                                     |
+| --------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `voice.members { channelId, rev, members }`                           | channel subscribers      | The channel's whole member list after any change                                                            |
+| `voice.status { enabled, maxPerChannel, camera, screen, maxQuality }` | everyone, all sessions   | An admin changed a voice setting. When it turns on, fetch `GET /api/voice`                                  |
+| `voice.ended { channelId, session, reason }`                          | the person, all sessions | The server ended that session's call: `taken_over`, `removed`, `no_access`, `channel_closed` or `voice_off` |
+| `voice.video_stopped { session }`                                     | the person, all sessions | A moderator ended their camera and shared screen. The client stops capturing                                |
+| `voice.move { session, channelId }`                                   | the person, all sessions | A moderator moves them: join the other channel. A client that does not within 5 seconds is taken out        |
+
+Fetch `GET /api/voice` after `hello` and after a `backfill` of a voice channel; frames keep it
+current from there.
 
 ## Modules
 
@@ -898,6 +967,43 @@ after every vote and when a poll closes. Client to server: `{"type":"polls.vote"
 `error` frames. The built-in command `/poll question:<text> options:<a|b|c> [multiple:<true|false>]`
 creates a poll as the caller.
 
+### GIFs
+
+A GIF message has `modules.gifs`, a `Gif`; its `content` is `GIF: <title>` for clients and bots that do
+not draw it. Clients search and load GIFs from KLIPY themselves; this API only holds the key, the
+messages and the favorites. All endpoints are for humans (bots get `403`).
+
+```json
+{
+  "slug": "happy-dance-42",
+  "title": "Happy Dance",
+  "width": 498,
+  "height": 280,
+  "mp4": "https://static.klipy.com/.../happy.mp4",
+  "webm": null,
+  "image": "https://static.klipy.com/.../happy.webp",
+  "still": "https://static.klipy.com/.../happy.jpg",
+  "thumb": "https://static.klipy.com/.../happy-sm.webp",
+  "thumbStill": "https://static.klipy.com/.../happy-sm.jpg"
+}
+```
+
+Every address must be `https` on `static.klipy.com`, `static1.klipy.com` or `static2.klipy.com` with the
+matching file ending, or be `null`; at least one of `mp4`, `webm` and `image` is needed.
+
+| Endpoint                                          | Notes                                                                                                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/gifs`                                   | `{appKey, customerId}`. Both are `null` while no key is set: show nothing about GIFs then. `customerId` is what to send KLIPY as `customer_id`.             |
+| `PUT /api/admin/gifs` `{appKey}`                  | Instance admins only. `null` turns GIFs off. Returns the same as `GET /api/gifs`.                                                                           |
+| `POST /api/channels/:id/gifs` `{gif, replyToId?}` | Needs `send_messages` and `attach_files`. `201` with the `Message`. `404 gifs_off` without a key, `404 module_disabled` where the server switched GIFs off. |
+| `GET /api/gifs/favorites`                         | `{favorites: Gif[]}`, newest first, your own only.                                                                                                          |
+| `PUT /api/gifs/favorites` `{gif}`                 | `204`. `409 favorites_full` past 200.                                                                                                                       |
+| `POST /api/gifs/favorites/remove` `{slug}`        | `204`, also when it was not a favorite.                                                                                                                     |
+
+Server to client: `{"type":"gifs.access_changed"}` to everyone when the key is added, changed or removed
+(fetch `GET /api/gifs` again; the key is never in a frame), and `{"type":"gifs.favorites_changed"}` to
+your own sockets.
+
 ## Uploads
 
 ### `POST /api/uploads`
@@ -955,17 +1061,17 @@ frames the server closes the socket with code 1008. Typing pings are further thr
 
 ### Client to server
 
-| `type`              | Fields                                                          | Effect                                                                                                                         |
-| ------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `subscribe`         | `channelId`, `lastSeenId?`                                      | Start receiving the channel's events. Members only. Answered with `backfill`.                                                  |
-| `unsubscribe`       | `channelId`                                                     | Stop receiving. No reply.                                                                                                      |
-| `message.send`      | `channelId`, `content`, `nonce`, `replyToId?`, `attachmentIds?` | Same rules as `POST /messages`. Answered with `ack` (to you) and `message.created` (to subscribers). `nonce` is required here. |
-| `read`              | `channelId`, `messageId`                                        | Same as `POST /channels/:id/read`. Answered with `read.updated` to all your sessions.                                          |
-| `typing`            | `channelId`                                                     | Relays `typing` to subscribers. Members only; ignored if you sent one for this channel in the last 2 seconds.                  |
-| `presence.set`      | `status` (`online`, `idle`, `dnd`, `invisible`)                 | Same as `PATCH /api/me`. No reply.                                                                                             |
-| `presence.activity` | `idle` (boolean)                                                | This socket's own idleness; see Presence. No reply. Humans only.                                                               |
-| `action.invoke`     | `source` (`{panelId}` or `{messageId}`), `actionId`, `nonce?`   | Press a button (humans only); same as `POST /api/interactions/actions`. See Panels and buttons.                                |
-| `command.invoke`    | `channelId`, `name`, `options?`, `nonce?`                       | Run a slash command (humans only); the outcome arrives as a message or an `interaction.*` frame. See Slash commands.           |
+| `type`              | Fields                                                                 | Effect                                                                                                                         |
+| ------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `subscribe`         | `channelId`, `lastSeenId?`                                             | Start receiving the channel's events. Members only. Answered with `backfill`.                                                  |
+| `unsubscribe`       | `channelId`                                                            | Stop receiving. No reply.                                                                                                      |
+| `message.send`      | `channelId`, `content`, `nonce`, `replyToId?`, `attachmentIds?`        | Same rules as `POST /messages`. Answered with `ack` (to you) and `message.created` (to subscribers). `nonce` is required here. |
+| `read`              | `channelId`, `messageId`                                               | Same as `POST /channels/:id/read`. Answered with `read.updated` to all your sessions.                                          |
+| `typing`            | `channelId`                                                            | Relays `typing` to subscribers. Members only; ignored if you sent one for this channel in the last 2 seconds.                  |
+| `presence.set`      | `status` (`online`, `idle`, `dnd`, `invisible`)                        | Same as `PATCH /api/me`. No reply.                                                                                             |
+| `presence.activity` | `idle` (boolean)                                                       | This socket's own idleness; see Presence. No reply. Humans only.                                                               |
+| `action.invoke`     | `source` (`{panelId}` or `{messageId}`), `actionId`, `text?`, `nonce?` | Press a button (humans only); same as `POST /api/interactions/actions`. See Panels and buttons.                                |
+| `command.invoke`    | `channelId`, `name`, `options?`, `nonce?`                              | Run a slash command (humans only); the outcome arrives as a message or an `interaction.*` frame. See Slash commands.           |
 
 ```json
 { "type": "subscribe", "channelId": "11", "lastSeenId": "980" }
@@ -1156,18 +1262,24 @@ Authorization: Bot hb_<botId>_<43 base64url characters>
 
 ### Bot management (humans only)
 
-| Endpoint                                              | Notes                                                                                                                                                           |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/bots`                                      | `{name, scopes?, interactionsUrl?, eventsUrl?, eventTypes?}` returns `201 {bot, token, signingSecret}`. Both secrets are shown only here. At most 20 bots each. |
-| `GET /api/bots`                                       | Your bots: `{bots: Bot[]}`.                                                                                                                                     |
-| `GET /api/bots/:id`, `PATCH /api/bots/:id`            | Update `name`, `scopes`, `interactionsUrl` (nullable), `eventsUrl` (nullable), `eventTypes`.                                                                    |
-| `DELETE /api/bots/:id`                                | `204`. Revokes the token, removes the bot from every guild; its past messages stay.                                                                             |
-| `POST /api/bots/:id/token`                            | `{token}`; the old token stops working immediately.                                                                                                             |
-| `POST /api/bots/:id/signing-secret`                   | `{signingSecret}`; takes effect immediately for new requests.                                                                                                   |
-| `POST /api/guilds/:id/bots` `{botId}`                 | `204`. You must own the bot and hold `manage_guild` in the guild. Creates a normal guild membership.                                                            |
-| `DELETE /api/guilds/:id/bots/:botId`                  | `204`. The guild's manager or the bot's owner.                                                                                                                  |
-| `GET /api/bots/:id/deliveries?status=&before=&limit=` | Event delivery log, newest first: `{deliveries: Delivery[]}`.                                                                                                   |
-| `POST /api/bots/:id/deliveries/:deliveryId/redeliver` | `202`. Resets attempts and queues the delivery again.                                                                                                           |
+| Endpoint                                              | Notes                                                                                                                                                                                                                     |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/bots`                                      | `{name, scopes?, interactionsUrl?, eventsUrl?, eventTypes?}` returns `201 {bot, token, signingSecret}`. Both secrets are shown only here. At most 20 bots each.                                                           |
+| `GET /api/bots`                                       | Your bots: `{bots: Bot[]}`. `Bot.guildIds` are the servers it was added to.                                                                                                                                               |
+| `GET /api/bots/:id`, `PATCH /api/bots/:id`            | Update `name`, `scopes`, `interactionsUrl` (nullable), `eventsUrl` (nullable), `eventTypes`.                                                                                                                              |
+| `DELETE /api/bots/:id`                                | `204`. Revokes the token, removes the bot from every guild; its past messages stay.                                                                                                                                       |
+| `POST /api/bots/:id/token`                            | `{token}`; the old token stops working immediately.                                                                                                                                                                       |
+| `POST /api/bots/:id/agent-setup`                      | Body `{channelId, approvals, showText}`; `201 {code, expiresAt}`. A one-time code for the Connect Claude Code command, valid 15 minutes; a new one replaces the old. `400 not_a_dashboard` for any other kind of channel. |
+| `GET /api/bots/:id/agent-setup`                       | `{waiting}`: whether the code is still unused.                                                                                                                                                                            |
+| `POST /api/bots/:id/signing-secret`                   | `{signingSecret}`; takes effect immediately for new requests.                                                                                                                                                             |
+| `POST /api/guilds/:id/bots` `{botId}`                 | `204`. You must own the bot and hold `manage_guild` in the guild. Creates a normal guild membership.                                                                                                                      |
+| `DELETE /api/guilds/:id/bots/:botId`                  | `204`. The guild's manager or the bot's owner.                                                                                                                                                                            |
+| `GET /api/bots/:id/deliveries?status=&before=&limit=` | Event delivery log, newest first: `{deliveries: Delivery[]}`.                                                                                                                                                             |
+| `POST /api/bots/:id/deliveries/:deliveryId/redeliver` | `202`. Resets attempts and queues the delivery again.                                                                                                                                                                     |
+
+`POST /api/agent-setup/redeem` `{code}` needs no sign-in, because the code is the credential. It answers
+`{name, token, channelId, approvals, showText}` once and makes a new bot token doing so (the old one
+stops working); a used, replaced or expired code gets `410 setup_code_used`.
 
 `Bot` = `{id, name, avatarUrl, ownerId, scopes, interactionsUrl, eventsUrl, eventTypes, delivery, createdAt, lastUsedAt}`.
 `interactionsUrl` requires the `commands` scope; `eventsUrl` and `eventTypes` require `events`.

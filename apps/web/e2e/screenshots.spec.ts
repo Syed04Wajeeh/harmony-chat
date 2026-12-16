@@ -36,6 +36,7 @@ const DESKTOP = {
   colorScheme: 'dark' as const,
 };
 
+const windows = process.platform === 'win32';
 let seeded: Seeded;
 const background: BrowserContext[] = [];
 let linusPage: Page;
@@ -217,7 +218,7 @@ test('mobile home, light theme and invite', async ({ browser }) => {
     { ...PHONE, colorScheme: 'light' },
     '/settings/user/appearance',
   );
-  await lightSettings.page.getByRole('heading', { level: 1, name: 'Appearance' }).waitFor();
+  await lightSettings.page.getByRole('heading', { level: 1, name: 'Text and layout' }).waitFor();
   await lightSettings.page.waitForTimeout(400);
   await lightSettings.page.screenshot({ path: shot('mobile-light-settings') });
   await lightSettings.context.close();
@@ -243,6 +244,12 @@ test('desktop', async ({ browser }) => {
     .pressSequentially('Does anyone have the address for', { delay: 20 });
   await page.getByText('Linus is typing…').waitFor();
   await page.screenshot({ path: shot('desktop-channel') });
+
+  // The member list is closed until its button opens it.
+  await page.getByRole('button', { name: 'Member list' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shot('desktop-members') });
+  await page.getByRole('button', { name: 'Member list' }).click();
 
   // Reply + reactions + hover toolbar.
   const reply = page.locator(`#m-${seeded.replyMessageId}`);
@@ -302,13 +309,13 @@ test('desktop', async ({ browser }) => {
     { ...DESKTOP, colorScheme: 'light' },
     '/settings/user/appearance',
   );
-  await lightSettings.page.getByRole('heading', { level: 1, name: 'Appearance' }).waitFor();
+  await lightSettings.page.getByRole('heading', { level: 1, name: 'Text and layout' }).waitFor();
   await lightSettings.page.waitForTimeout(400);
   await lightSettings.page.screenshot({ path: shot('desktop-light-settings') });
   await lightSettings.context.close();
 
   const settings = await visit(browser, 'ada@example.com', DESKTOP, '/settings/user/appearance');
-  await settings.page.getByRole('heading', { level: 1, name: 'Appearance' }).waitFor();
+  await settings.page.getByRole('heading', { level: 1, name: 'Text and layout' }).waitFor();
   await settings.page.waitForTimeout(400);
   await settings.page.screenshot({ path: shot('desktop-appearance') });
   await settings.context.close();
@@ -353,7 +360,8 @@ function startWorker(): ChildProcess {
       LOG_LEVEL: 'warn',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
-    detached: true,
+    detached: !windows,
+    shell: windows,
   });
   worker.stderr?.on('data', (chunk: Buffer) => console.log(`worker: ${chunk.toString().trim()}`));
   return worker;
@@ -363,7 +371,8 @@ function startWorker(): ChildProcess {
 function stopWorker(worker: ChildProcess | undefined) {
   if (worker?.pid) {
     try {
-      process.kill(-worker.pid, 'SIGTERM');
+      if (windows) spawnSync('taskkill', ['/pid', String(worker.pid), '/T', '/F']);
+      else process.kill(-worker.pid, 'SIGTERM');
     } catch {
       // already gone
     }
@@ -498,6 +507,7 @@ test.describe('integrations', () => {
       await bot.page.waitForTimeout(400);
       await bot.page.screenshot({ path: shot(`${prefix}-bot-settings`) });
 
+      await bot.page.getByRole('button', { name: /^Developer/ }).click();
       const deliveries = bot.page.getByRole('heading', { name: 'Event deliveries' });
       await deliveries.scrollIntoViewIfNeeded();
       await bot.page.locator('.delivery-table tbody tr').first().waitFor();
@@ -619,6 +629,7 @@ test.describe('roles', () => {
 
     const members = await visit(browser, 'ada@example.com', DESKTOP, general());
     await settle(members.page);
+    await members.page.getByRole('button', { name: 'Member list' }).click();
     await members.page.getByRole('complementary', { name: 'Members' }).waitFor();
     await members.page.getByText('Moderator').first().waitFor();
     await members.page.waitForTimeout(500);
@@ -691,6 +702,10 @@ test.describe('customization', () => {
         device,
         '/settings/user/themes/new?from=harmony-dark',
       );
+      await editor.page.getByRole('heading', { level: 1, name: 'Make a theme' }).waitFor();
+      await editor.page.waitForTimeout(400);
+      await editor.page.screenshot({ path: shot(`${prefix}-theme-maker`) });
+      await editor.page.getByRole('button', { name: 'Advanced: change every color' }).click();
       await editor.page.getByRole('textbox', { name: 'Muted value' }).fill('#2f2e2b');
       await editor.page.getByText(/below AA and may be hard to read/).waitFor();
       await editor.page.waitForTimeout(400);
@@ -775,6 +790,7 @@ test.describe('profiles, emoji and perks', () => {
         'profile_banner_image',
         'cross_server_emoji',
         'custom_status_emoji',
+        'profile_styles',
       ]) {
         await api.ada.request('PUT', `/api/admin/users/${ids[name]}/perks`, { perk });
       }
@@ -801,19 +817,35 @@ test.describe('profiles, emoji and perks', () => {
     await api.linus.request('PATCH', '/api/me/profile', {
       bannerAttachmentId: banner.id,
       accentColor: 0x539bf5,
+      look: {
+        decoration: 'leaves',
+        nameplate: 'hills',
+        border: 'vines',
+        nameFont: 'serif',
+        nameColors: [0x6fcf97, 0x56ccf2],
+      },
       pronouns: 'he/him',
       bio: 'Short books, long conversations. Currently re-reading **Piranesi** and drinking too much tea.',
       status: { emoji: token('sunny'), text: 'Reading in the garden', duration: 'today' },
     });
     await api.ada.request('PATCH', '/api/me/profile', {
       bannerColor: 0x2da58e,
+      bannerColorEnd: 0x3b5bdb,
       accentColor: 0x2da58e,
+      look: {
+        decoration: 'aurora',
+        nameplate: 'starfield',
+        border: 'aurora',
+        nameFont: 'rounded',
+        nameColors: [0x7be0c3, 0x8fa8ff],
+      },
       pronouns: 'she/her',
       bio: 'Organizer of the book club. Ask me about the reading list.',
       status: { emoji: '📚', text: 'Choosing the next book', duration: '4h' },
     });
     await api.grace.request('PATCH', '/api/me/profile', {
       bannerColor: 0xd264b6,
+      look: { decoration: 'cat', nameplate: 'petals', nameFont: 'handwritten' },
       status: { emoji: token('leafy'), text: 'Back at 3', duration: '1h' },
     });
 
@@ -867,6 +899,11 @@ test.describe('profiles, emoji and perks', () => {
     await editor.page.getByText('About me').waitFor();
     await editor.page.waitForTimeout(500);
     await editor.page.screenshot({ path: shot('desktop-profile-editor') });
+    await editor.page
+      .getByRole('tablist', { name: 'Parts of your profile' })
+      .evaluate((tabs) => tabs.scrollIntoView({ block: 'start' }));
+    await editor.page.waitForTimeout(400);
+    await editor.page.screenshot({ path: shot('desktop-profile-looks') });
     await editor.context.close();
 
     const emoji = await visit(browser, ada, DESKTOP, `/settings/server/${seeded.guildId}/emoji`);
@@ -886,8 +923,8 @@ test.describe('profiles, emoji and perks', () => {
     const phone = await visit(browser, ada, PHONE, general());
     await settle(phone.page);
     await phone.page.locator('.message-author', { hasText: 'Linus' }).first().tap();
-    await phone.page.locator('[data-harmony="profile-card"]').waitFor();
-    await phone.page.getByText('Reading in the garden').waitFor();
+    const card = phone.page.locator('[data-harmony="profile-card"]');
+    await card.getByText('Reading in the garden').waitFor();
     await phone.page.waitForTimeout(600);
     await phone.page.screenshot({ path: shot('mobile-profile-sheet') });
     await phone.context.close();
@@ -961,7 +998,10 @@ test.describe('agent hub', () => {
   test.afterAll(() => agent?.kill());
 
   test('a run waiting on an approval, and the approval message', async ({ browser }) => {
-    const build = spawnSync('pnpm', ['--filter', '@harmony/mcp', 'build'], { encoding: 'utf8' });
+    const build = spawnSync('pnpm', ['--filter', '@harmony/mcp', 'build'], {
+      encoding: 'utf8',
+      shell: windows,
+    });
     if (build.status !== 0) throw new Error(`mcp build failed: ${build.stdout}${build.stderr}`);
     const { ada } = seeded.api;
     const guild = await ada.createGuild('Release Desk');

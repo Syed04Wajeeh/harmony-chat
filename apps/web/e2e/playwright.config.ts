@@ -1,6 +1,10 @@
 import { defineConfig } from '@playwright/test';
 
 const baseURL = process.env['E2E_BASE_URL'] ?? 'http://localhost:15173';
+const webPort = new URL(baseURL).port || '15173';
+const apiPort = process.env['E2E_API_PORT'] ?? '18080';
+/** The voice specs need the media server from compose.dev.yml; without it they are skipped. */
+const livekit = process.env['E2E_LIVEKIT_URL'];
 const screenshots = process.env['E2E_SCREENSHOTS'] === '1';
 
 const iPhone =
@@ -30,12 +34,21 @@ export default defineConfig({
             'roles.spec.ts',
             'customization.spec.ts',
             'profiles.spec.ts',
+            'looks.spec.ts',
             'directory.spec.ts',
             'panels.spec.ts',
+            'agents.spec.ts',
             'agent-hub.spec.ts',
             'webhook-templates.spec.ts',
             'presence.spec.ts',
             'bot-channels.spec.ts',
+            'bot-setup.spec.ts',
+            'motion.spec.ts',
+            'gifs.spec.ts',
+            'voice.spec.ts',
+            'video.spec.ts',
+            'layout.spec.ts',
+            'a11y.spec.ts',
           ],
           use: { viewport: { width: 1280, height: 800 } },
         },
@@ -43,10 +56,17 @@ export default defineConfig({
           name: 'mobile',
           testMatch: [
             'mobile.spec.ts',
+            'keyboard.mobile.spec.ts',
             'integrations.mobile.spec.ts',
             'directory.mobile.spec.ts',
             'webhook-templates.mobile.spec.ts',
             'bot-channels.mobile.spec.ts',
+            'motion.mobile.spec.ts',
+            'gifs.mobile.spec.ts',
+            'voice.mobile.spec.ts',
+            'video.mobile.spec.ts',
+            'layout.mobile.spec.ts',
+            'a11y.spec.ts',
           ],
           use: {
             viewport: { width: 390, height: 844 },
@@ -63,12 +83,12 @@ export default defineConfig({
     : [
         {
           command: 'pnpm --filter @harmony/server exec tsx src/server.ts',
-          url: 'http://127.0.0.1:18080/healthz',
+          url: `http://127.0.0.1:${apiPort}/healthz`,
           reuseExistingServer: true,
           env: {
             NODE_ENV: 'development',
             DEV_AUTH_LOGIN: 'dev@example.com',
-            PORT: '18080',
+            PORT: apiPort,
             HOST: '127.0.0.1',
             PUBLIC_ORIGIN: baseURL,
             DATABASE_URL:
@@ -85,14 +105,23 @@ export default defineConfig({
             // The bot-channels spec watches a schedule fire every couple of seconds.
             SCHEDULER_TICK_MS: '500',
             SCHEDULE_MIN_EVERY_SECONDS: '1',
+            ...(livekit && {
+              VOICE: 'voice',
+              LIVEKIT_URL: livekit,
+              LIVEKIT_API_SECRET: 'development-only-development-only',
+              // The media server's webhooks may not reach this machine; look often instead.
+              VOICE_SWEEP_MS: '500',
+            }),
           },
         },
         {
-          command:
-            'pnpm --filter @harmony/web exec vite --port 15173 --host 127.0.0.1 --strictPort',
-          url: 'http://127.0.0.1:15173',
+          command: `pnpm --filter @harmony/web exec vite --port ${webPort} --host 127.0.0.1 --strictPort`,
+          url: `http://127.0.0.1:${webPort}`,
           reuseExistingServer: true,
-          env: { VITE_API_TARGET: 'http://127.0.0.1:18080' },
+          env: {
+            VITE_API_TARGET: `http://127.0.0.1:${apiPort}`,
+            ...(livekit && { VITE_LIVEKIT_TARGET: livekit }),
+          },
         },
       ],
 });

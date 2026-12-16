@@ -1,5 +1,5 @@
 import type { GuildModule } from '@harmony/shared';
-import { useEffect } from 'react';
+import { Fragment, useEffect } from 'react';
 import { useParams } from 'react-router';
 import { api } from '../../api/client.js';
 import { fieldsFromSchema } from '../../lib/schemaFields.js';
@@ -7,6 +7,7 @@ import { webModules } from '../../modules/index.js';
 import { attempt, loadGuildModules } from '../../store/actions.js';
 import { appStore, useApp } from '../../store/store.js';
 import { SchemaForm } from './SchemaForm.js';
+import { Skeleton } from '../Skeleton.js';
 import { SettingsPage } from './SettingsLayout.js';
 
 function ModuleCard({ guildId, module }: { guildId: string; module: GuildModule }) {
@@ -64,15 +65,23 @@ export function ModulesPage() {
   }, [guildId]);
 
   return (
-    <SettingsPage title="Modules" back={`/settings/server/${guildId}`}>
+    <SettingsPage title="Features" back={`/settings/server/${guildId}`}>
       <p className="settings-lead">
         Turn features on or off for this server. Anything switched off disappears for everyone in
         it, and anything already posted stays where it is.
       </p>
       {modules === undefined ? (
-        <p className="empty-note">Loading…</p>
+        <Skeleton />
       ) : (
-        modules.map((module) => <ModuleCard key={module.id} guildId={guildId} module={module} />)
+        modules.map((module) => {
+          const Gate =
+            webModules.find((web) => web.id === module.id)?.guildSettingsGate ?? Fragment;
+          return (
+            <Gate key={module.id}>
+              <ModuleCard guildId={guildId} module={module} />
+            </Gate>
+          );
+        })
       )}
     </SettingsPage>
   );

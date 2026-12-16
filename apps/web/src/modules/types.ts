@@ -1,5 +1,5 @@
 import type { Message } from '@harmony/shared';
-import type { ComponentType, SVGProps } from 'react';
+import type { ComponentType, ReactNode, SVGProps } from 'react';
 
 /** What the client needs from a schema; zod schemas fit. */
 export interface Schema<T> {
@@ -58,6 +58,15 @@ export interface ComposerAction {
   onSelect: (context: ComposerContext) => void;
 }
 
+export interface ComposerButtonProps {
+  channelId: string;
+  guildId: string | null;
+  /** The message being replied to, for a button that sends something itself. */
+  replyToId: string | null;
+  /** Call it after sending: the composer ends the reply. */
+  onSent: () => void;
+}
+
 export interface ChannelSlotProps {
   channelId: string;
   guildId: string | null;
@@ -88,6 +97,11 @@ export interface WebModule<TData = unknown> {
   messageData?: Schema<TData>;
   /** Rendered under the message when `message.modules[id]` exists and fits `messageData`. */
   messageAccessory?: ComponentType<{ message: Message; data: TData }>;
+  /**
+   * The message's text only describes its data (for replies, search and bots), so it is hidden
+   * where the accessory is shown and cannot be edited.
+   */
+  messageDataReplacesText?: boolean;
   /** Rendered under every message, for modules whose data lives in core fields (reactions). */
   messageFooter?: ComponentType<{ message: Message }>;
   /** Buttons in the desktop hover toolbar. */
@@ -97,10 +111,16 @@ export interface WebModule<TData = unknown> {
   /** Entries in the message "more" menu and in the phone action sheet. */
   messageActions?: readonly MessageAction[];
   composerActions?: readonly ComposerAction[];
+  /** A button of its own in the message box, for people who may attach files there. */
+  composerButton?: ComponentType<ComposerButtonProps>;
   channelHeaderActions?: ComponentType<ChannelSlotProps>;
   channelPanel?: ChannelPanel;
-  /** Extra content in this module's card on Server settings, Modules. */
+  /** Extra content in this module's card on Server settings, Features. */
   guildSettingsPanel?: ComponentType<{ guildId: string }>;
+  /** Wraps that card; renders nothing while the instance does not offer the module. */
+  guildSettingsGate?: ComponentType<{ children: ReactNode }>;
+  /** A page for instance admins, under Instance in User settings. */
+  adminSettingsPanel?: { label: string; Panel: ComponentType };
   /** A page in User settings. */
   userSettingsPanel?: { label: string; Panel: ComponentType };
 }

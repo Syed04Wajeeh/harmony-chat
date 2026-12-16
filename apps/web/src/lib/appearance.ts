@@ -124,6 +124,8 @@ export interface ApplyOptions {
   safeMode?: boolean;
   /** The open guild's accent, applied when the user allows it and the theme is not their own. */
   guildAccent?: number | null;
+  /** A theme being edited; shown instead of the saved one and never cached. */
+  preview?: { base: ThemeBase; tokens: ThemeTokens } | null;
 }
 
 const applied = new WeakMap<HTMLElement, Set<string>>();
@@ -164,10 +166,20 @@ export function applyAppearance(
   options: ApplyOptions = {},
   root: HTMLElement = document.documentElement,
 ): ResolvedTheme {
-  const { customThemes = [], safeMode = false, guildAccent = null } = options;
+  const { customThemes = [], safeMode = false, guildAccent = null, preview = null } = options;
   const prefersDark =
     options.prefersDark ?? window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const resolved = resolveTheme(appearance, { customThemes, prefersDark, safeMode });
+  const saved = resolveTheme(appearance, { customThemes, prefersDark, safeMode });
+  const resolved: ResolvedTheme =
+    preview && !safeMode
+      ? {
+          ...saved,
+          attribute: preview.base,
+          base: preview.base,
+          tokens: preview.tokens,
+          custom: true,
+        }
+      : saved;
 
   if (resolved.attribute) root.setAttribute('data-theme', resolved.attribute);
   else root.removeAttribute('data-theme');

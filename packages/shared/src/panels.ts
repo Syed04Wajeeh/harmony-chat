@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { Id } from './chat.js';
-import { Button, MAX_BUTTONS, PanelSlug } from './components.js';
+import { Button, MAX_BUTTONS, PanelSlug, TextButton } from './components.js';
 
 export * from './components.js';
 
@@ -20,6 +20,8 @@ export const PANEL_LIMITS = {
   kvPairs: 30,
   markdown: 4000,
   buttons: MAX_BUTTONS,
+  agentRows: 20,
+  agentRequests: 5,
   /** The whole view, serialized as JSON. */
   viewBytes: 64 * 1024,
   panelsPerChannel: 20,
@@ -35,8 +37,12 @@ const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
 
 const base = {
   id: PanelSlug.optional(),
+  /** True keeps the block behind "Show details", false always shows it; clients decide otherwise. */
+  details: z.boolean().optional(),
   span: z.union([z.literal(1), z.literal(2), z.literal('full')]).optional(),
 };
+
+const Fact = z.object({ key: z.string().min(1).max(60), value: z.string().max(300) });
 
 const CellValue = z.union([z.string().max(500), z.number(), z.null()]);
 export const PointX = z.union([z.number(), z.iso.datetime({ offset: true })]);
@@ -111,9 +117,7 @@ export const KvBlock = z.object({
   ...base,
   type: z.literal('kv'),
   title: Label.optional(),
-  pairs: z
-    .array(z.object({ key: z.string().min(1).max(60), value: z.string().max(300) }))
-    .max(PANEL_LIMITS.kvPairs),
+  pairs: z.array(Fact).max(PANEL_LIMITS.kvPairs),
 });
 export const MarkdownBlock = z.object({
   ...base,
@@ -128,6 +132,65 @@ export const ActionsBlock = z
   })
   .refine((a) => unique(a.buttons.map((b) => b.id)), { message: 'Duplicate button id' });
 
+/** `done`: the turn is over and the agent waits for its next prompt. `ended`: it is gone. */
+export const AgentState = z.enum(['needs_you', 'working', 'paused', 'stopping', 'done', 'ended']);
+export type AgentState = z.infer<typeof AgentState>;
+
+/** Something an agent may only do once a person said yes. */
+export const AgentRequest = z.object({
+  title: z.string().min(1).max(200),
+  /** Who asks, when it is one of the agent's helpers. */
+  by: Label.optional(),
+  at: z.iso.datetime(),
+  /** The exact command or target, shown as code. */
+  command: z.string().max(2000).optional(),
+  hint: Detail.optional(),
+  buttons: z.array(Button).min(1).max(PANEL_LIMITS.buttons),
+});
+export type AgentRequest = z.infer<typeof AgentRequest>;
+
+/** A helper (subagent) inside an agent's card. */
+export const AgentRow = z.object({
+  id: PanelSlug,
+  name: Label,
+  state: AgentState,
+  doing: Detail.optional(),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().optional(),
+  result: z.string().max(300).optional(),
+  facts: z.array(Fact).max(10).optional(),
+  controls: z.array(Button).max(2).optional(),
+  note: TextButton.optional(),
+});
+export type AgentRow = z.infer<typeof AgentRow>;
+
+/**
+ * One agent as people want to see it: a sentence about what it is doing, what it needs from them,
+ * its helpers, and the buttons to steer it. Times are sent as instants and shown as ages.
+ */
+export const AgentBlock = z.object({
+  ...base,
+  type: z.literal('agent'),
+  state: AgentState,
+  headline: z.string().min(1).max(200),
+  /** The folder or project it works in. */
+  project: Label.optional(),
+  doing: Detail.optional(),
+  result: z.string().max(600).optional(),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().optional(),
+  requests: z.array(AgentRequest).max(PANEL_LIMITS.agentRequests).optional(),
+  helpers: z.array(AgentRow).max(PANEL_LIMITS.agentRows).optional(),
+  controls: z.array(Button).max(PANEL_LIMITS.buttons).optional(),
+  note: TextButton.optional(),
+  facts: z.array(Fact).max(PANEL_LIMITS.kvPairs).optional(),
+  log: z
+    .array(z.object({ at: z.iso.datetime(), text: z.string().min(1).max(200) }))
+    .max(20)
+    .optional(),
+});
+export type AgentBlock = z.infer<typeof AgentBlock>;
+
 export const Block = z.discriminatedUnion('type', [
   StatBlock,
   ChartBlock,
@@ -137,6 +200,7 @@ export const Block = z.discriminatedUnion('type', [
   KvBlock,
   MarkdownBlock,
   ActionsBlock,
+  AgentBlock,
 ]);
 export type Block = z.infer<typeof Block>;
 export type ChartBlock = z.infer<typeof ChartBlock>;
@@ -144,28 +208,50 @@ export type ChartBlock = z.infer<typeof ChartBlock>;
 export const viewBytes = (value: unknown): number =>
   new TextEncoder().encode(JSON.stringify(value)).length;
 
+const buttonsOf = (block: Block): (Button | TextButton)[] => {
+  if (block.type === 'actions') return block.buttons;
+  if (block.type !== 'agent') return [];
+  return [
+    ...(block.requests ?? []).flatMap((request) => request.buttons),
+    ...(block.controls ?? []),
+    ...(block.note ? [block.note] : []),
+    ...(block.helpers ?? []).flatMap((helper) => [
+      ...(helper.controls ?? []),
+      ...(helper.note ? [helper.note] : []),
+    ]),
+  ];
+};
+
+/** Every button in a view, in order. One with `takesText` is sent together with what was typed. */
+export function viewButtons(view: { blocks: Block[] }): (Button | TextButton)[] {
+  return view.blocks.flatMap(buttonsOf);
+}
+
+export const PanelHeadline = z.object({
+  text: z.string().min(1).max(120),
+  tone: Tone.optional(),
+});
+export type PanelHeadline = z.infer<typeof PanelHeadline>;
+
 export const PanelView = z
   .object({
     title: z.string().min(1).max(PANEL_LIMITS.title).optional(),
+    /** The one line people read first. Left out, clients work it out from the blocks. */
+    headline: PanelHeadline.optional(),
+    /** How often the bot rewrites the panel; one that misses several turns is shown as stale. */
+    refreshSeconds: z.number().int().min(5).max(604_800).optional(),
     blocks: z.array(Block).min(1).max(PANEL_LIMITS.blocks),
   })
   .superRefine((view, ctx) => {
     const ids = view.blocks.flatMap((b) => (b.id ? [b.id] : []));
     if (!unique(ids)) ctx.addIssue({ code: 'custom', message: 'Duplicate block id' });
-    const buttons = view.blocks.flatMap((b) =>
-      b.type === 'actions' ? b.buttons.map((x) => x.id) : [],
-    );
+    const buttons = viewButtons(view).map((button) => button.id);
     if (!unique(buttons)) ctx.addIssue({ code: 'custom', message: 'Duplicate button id' });
     if (viewBytes(view) > PANEL_LIMITS.viewBytes) {
       ctx.addIssue({ code: 'custom', message: 'View is larger than 64 KiB' });
     }
   });
 export type PanelView = z.infer<typeof PanelView>;
-
-/** Every button in a view, in order. */
-export function viewButtons(view: PanelView): Button[] {
-  return view.blocks.flatMap((block) => (block.type === 'actions' ? block.buttons : []));
-}
 
 export const Panel = z.object({
   id: Id,
@@ -193,7 +279,11 @@ export const AppendPointsBody = z.object({
 });
 export type AppendPointsBody = z.infer<typeof AppendPointsBody>;
 export const UpdatePanelBody = z.object({ pinned: z.boolean() });
-export const ListPanelsResponse = z.object({ panels: z.array(Panel) });
+export const ListPanelsResponse = z.object({
+  panels: z.array(Panel),
+  /** Bots among them whose buttons only work while they are connected. */
+  gatewayBotIds: z.array(Id),
+});
 
 /**
  * Appends points to a chart's series (creating the series if the chart has room), keeps the

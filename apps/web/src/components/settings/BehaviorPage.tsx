@@ -11,7 +11,7 @@ export function BehaviorPage() {
   const set = (patch: Partial<Behavior>) => update({ behavior: patch });
 
   return (
-    <SettingsPage title="Behavior" back="/settings/user">
+    <SettingsPage title="Chat and status" back="/settings/user">
       <p className="settings-lead">How Harmony acts, saved to your account.</p>
       <SettingsCard title="Messages">
         <SwitchRow
@@ -26,12 +26,6 @@ export function BehaviorPage() {
           checked={behavior.messageGrouping}
           onChange={(messageGrouping) => set({ messageGrouping })}
         />
-        <SwitchRow
-          label="Link previews"
-          description="Reserved. Harmony does not generate previews yet."
-          checked={behavior.linkPreviews}
-          onChange={(linkPreviews) => set({ linkPreviews })}
-        />
         <div className="field">
           <span>Time format</span>
           <Segmented
@@ -44,15 +38,18 @@ export function BehaviorPage() {
           />
         </div>
       </SettingsCard>
-      <SettingsCard title="Composer">
+      <SettingsCard title="Writing">
         <SwitchRow
           label="Enter sends the message"
-          description="Off: Ctrl or Cmd+Enter sends and Enter adds a line. Phones always have a send button."
+          description="When off, Enter starts a new line and Ctrl+Enter (Cmd+Enter on a Mac) sends."
           checked={behavior.sendOnEnter}
           onChange={(sendOnEnter) => set({ sendOnEnter })}
         />
       </SettingsCard>
-      <SettingsCard title="Layout">
+      <SettingsCard
+        title="Layout"
+        description="The members button above the messages opens and closes the list too, and each computer remembers its own choice."
+      >
         <div className="field">
           <span>Member list</span>
           <Segmented
@@ -66,8 +63,8 @@ export function BehaviorPage() {
         </div>
       </SettingsCard>
       <SettingsCard
-        title="Presence"
-        description="Go idle after this long without activity. Others then see you as away."
+        title="Away"
+        description="After this long without using Harmony, others see you as idle."
       >
         <label className="field">
           <span>Mark me idle after</span>

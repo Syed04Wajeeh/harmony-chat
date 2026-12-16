@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contrastRatio, findPreset, parseColor, type ThemeTokens } from '@harmony/shared';
-import {
-  autoFixContrast,
-  checkContrast,
-  keepAlpha,
-  toInputHex,
-  withAccent,
-} from './themeEditor.js';
+import { autoFixContrast, checkContrast, keepAlpha, toInputHex } from './themeEditor.js';
 
 const tokensOf = (id: string): ThemeTokens => findPreset(id)?.tokens ?? {};
 const levels = (tokens: ThemeTokens) =>
@@ -84,14 +78,6 @@ describe('auto-fix', () => {
 });
 
 describe('editing helpers', () => {
-  it('re-derives the accent family and keeps it readable', () => {
-    const next = withAccent(tokensOf('harmony-dark'), 'dark', '#e879a8');
-    expect(next['color-accent']).toBe('#e879a8');
-    expect(next['color-accent-text']).not.toBe(tokensOf('harmony-dark')['color-accent-text']);
-    expect(levels(next)['accent']).not.toBe('fail');
-    expect(levels(next)['accent-text']).not.toBe('fail');
-  });
-
   it('keeps the alpha of translucent tokens when a color is picked', () => {
     expect(keepAlpha('#ffffff1f', '#336699')).toBe('#3366991f');
     expect(keepAlpha('#ffffff', '#336699')).toBe('#336699');

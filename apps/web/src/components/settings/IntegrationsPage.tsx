@@ -4,6 +4,7 @@ import {
   type Webhook,
   type WebhookFormat,
 } from '@harmony/shared';
+import { useLinger } from '../../hooks/useLinger.js';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router';
 import { api, uploadFile } from '../../api/client.js';
@@ -17,6 +18,7 @@ import { FORMAT_INFO, STARTER_TEMPLATE, WEBHOOK_FORMAT_ORDER } from '../../lib/w
 import { DocLinks } from './DocLinks.js';
 import { SecretsView } from './SecretsView.js';
 import { SettingsCard, SettingsPage } from './SettingsLayout.js';
+import { Skeleton } from '../Skeleton.js';
 import { WebhookEditor } from './WebhookEditor.js';
 
 type CreatedWebhook = Awaited<ReturnType<typeof api.createWebhook>>;
@@ -197,8 +199,10 @@ export function IntegrationsPage() {
   const channelKey = channels.map((channel) => channel.id).join(',');
   const [byChannel, setByChannel] = useState<Record<string, Webhook[]> | null>(null);
   const [creating, setCreating] = useState(false);
+  const createDialog = useLinger(creating);
   const [deleting, setDeleting] = useState<Webhook | null>(null);
   const [editing, setEditing] = useState<Webhook | null>(null);
+  const edited = useLinger(editing);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -267,9 +271,7 @@ export function IntegrationsPage() {
           </button>
         </div>
         {byChannel === null ? (
-          <p className="empty-note" role="status">
-            Loading…
-          </p>
+          <Skeleton />
         ) : withWebhooks.length === 0 ? (
           <p className="empty-note">No webhooks in this server yet.</p>
         ) : (
@@ -324,19 +326,20 @@ export function IntegrationsPage() {
           ))
         )}
       </SettingsCard>
-      <CreateWebhookDialog
-        key={String(creating)}
-        channels={channels}
-        initialChannelId={channels.find((c) => c.name === 'general')?.id ?? channels[0]?.id}
-        open={creating}
-        onOpenChange={setCreating}
-        onCreated={addLocally}
-      />
-      {editing && (
+      {createDialog && (
+        <CreateWebhookDialog
+          channels={channels}
+          initialChannelId={channels.find((c) => c.name === 'general')?.id ?? channels[0]?.id}
+          open={creating}
+          onOpenChange={setCreating}
+          onCreated={addLocally}
+        />
+      )}
+      {edited && (
         <WebhookEditor
-          key={editing.id}
-          webhook={editing}
-          open
+          key={edited.id}
+          webhook={edited}
+          open={editing !== null}
           onOpenChange={(open) => !open && setEditing(null)}
           onSaved={replaceLocally}
         />

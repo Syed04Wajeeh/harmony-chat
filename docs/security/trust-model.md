@@ -115,7 +115,54 @@ controls only as a convenience and every request is checked again.
   below). Other tailnet peers and LAN devices cannot reach it directly; connecting to
   `<tailnet-ip>:8470` is refused. The only route in from the network is through Serve.
 - The app container publishes no ports.
+- With [voice](#voice-channels) installed, the media server publishes one UDP port on the server's
+  Tailscale address. Nothing else is reachable from the network, and without voice nothing is.
 - Postgres and Redis publish no ports and sit on the project's own Docker network.
+
+## Voice channels
+
+Voice is optional and not installed by default ([voice.md](../voice.md)). It adds one container,
+LiveKit, and one way in that does not pass through Tailscale Serve, because Serve cannot carry UDP.
+
+| Way in                            | Who can use it                              | What protects it                                                                                |
+| --------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `/livekit/rtc…` through Serve     | Anyone who can open Harmony's address       | A pass signed by the app; nginx forwards only this path and answers 404 for the rest            |
+| UDP 7882 on the Tailscale address | Devices on the tailnet that its ACLs let in | Encrypted WebRTC (DTLS-SRTP); packets that belong to no connection made with a pass are dropped |
+| LiveKit's admin API (`/twirp`)    | Containers on Harmony's Docker network      | The API secret; nginx never forwards it                                                         |
+| `POST /api/voice/webhook`         | Anyone who can open Harmony's address       | A signature over the body with the API secret; a valid call only makes the app look again       |
+
+- **Who gets in is decided by the app, not by LiveKit.** `POST /api/voice/channels/:id/join` checks
+  membership, `view_channel`, `connect_voice` and the limits, then signs a pass for one channel and
+  one person that is valid for 60 seconds. It names what may be sent: the microphone with
+  `speak_voice` and no moderator mute; the camera and the screen each only with `speak_voice` and
+  `share_video` and while an admin has that kind switched on. LiveKit refuses everything else, so a
+  changed client gains nothing. Rooms are never created by a client.
+- **Who stays in is checked again.** A permission change, kick, deleted channel or revoked login
+  makes the app compare everyone in a call with their rights and cut what no longer fits. The same
+  comparison runs every 15 seconds (`VOICE_SWEEP_MS`), so a lost message delays removal by that long
+  at most while the media server answers. Switching cameras or screen sharing off works the same way:
+  LiveKit takes the running ones out of the call. A pass used a second time within its minute gets
+  nobody further: the same comparison cuts the connection if the rights are gone.
+- **Who sees a picture.** Everyone who may join the channel can be sent every camera and shared screen
+  in it; there is no separate permission to watch. The app asks for a shared screen only when its
+  user presses Watch. The list of viewers is what the apps report about themselves, so a changed
+  client could watch without being on it.
+- **The highest quality is a limit the app keeps, not the server.** LiveKit checks what kind of
+  picture someone sends, not its size. A changed client could send a larger one.
+- **Not end-to-end encrypted.** Sound and pictures are encrypted between each device and the server and decrypted
+  inside the LiveKit container to be passed on. The host can listen and look, as it can read messages.
+  Harmony records nothing, and the LiveKit service that can record (Egress) is not part of the stack.
+- **No address leaks to outsiders.** LiveKit's default is to ask public STUN servers; both sides have
+  that switched off. The people in a call send sound and pictures to the server only, never to each other.
+- **The secret** `LIVEKIT_API_SECRET` is in `.env`. It is shared by the app and LiveKit and never
+  reaches a browser. nginx blanks the proxy secret, the cookies and the identity headers before it
+  forwards to LiveKit, and does not log these requests, because the pass is in their address.
+- **The microphone, the camera and the screen.** The app sends no `Permissions-Policy` or CSP that
+  concerns them: browsers allow them to the page's own origin only, and ask the person first. Harmony
+  opens the microphone when someone joins a channel where they may speak or runs the microphone test,
+  and the camera only when its button or its test is pressed. What of the screen is shown is picked
+  in the browser's own window every time. All of them stop when the call ends, and the camera and
+  the screen also when the person changes to another voice channel.
 
 ## What we trust (residual risk)
 
@@ -381,7 +428,8 @@ in and in invite previews. That makes their ids public inside the instance; the 
 secrets. The orphan sweep skips any upload referenced by `user_profiles` or `guild_emoji`.
 Animation is detected by reading headers only (GIF block walk, WebP `VP8X` flag, APNG `acTL`), and
 files are never decoded on the server. Colors are integers validated to 24 bits and reach the page
-as CSS custom properties, so a profile cannot inject CSS. Bios and statuses render through the
+as CSS custom properties, so a profile cannot inject CSS. A look is ids from a fixed list and up to
+two colors; the artwork is in the client. Bios and statuses render through the
 message Markdown subset (no headings, images or raw HTML).
 
 **Visibility**: `GET /api/users/:id/profile` answers 404 to anyone who shares neither a guild nor a
@@ -390,20 +438,53 @@ only to that audience.
 
 **Perk enforcement points** (all server-side; the UI only hides or badges controls):
 
-| Perk                   | Enforced in                                                                |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `animated_avatar`      | `PATCH /api/me/profile`: animated avatar files are refused without it      |
-| `profile_banner_image` | `PATCH /api/me/profile`: a banner attachment is refused without it         |
-| `cross_server_emoji`   | message send/edit (token sanitizing) and reactions (`EmojiService.usable`) |
-| `larger_uploads`       | `POST /api/uploads`: the byte limit is chosen per user while streaming     |
-| `extra_themes`         | `POST /api/me/themes`: the count limit is 20, or 100 with the perk         |
-| `custom_status_emoji`  | `PATCH /api/me/profile`: custom emoji in the status                        |
+| Perk                   | Enforced in                                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------------------------ |
+| `animated_avatar`      | `PATCH /api/me/profile`: animated avatar files are refused without it                                  |
+| `profile_banner_image` | `PATCH /api/me/profile`: a banner attachment is refused without it                                     |
+| `profile_styles`       | `PATCH /api/me/profile` refuses to put a look on; without the perk a stored look is not sent to anyone |
+| `cross_server_emoji`   | message send/edit (token sanitizing) and reactions (`EmojiService.usable`)                             |
+| `larger_uploads`       | `POST /api/uploads`: the byte limit is chosen per user while streaming                                 |
+| `extra_themes`         | `POST /api/me/themes`: the count limit is 20, or 100 with the perk                                     |
+| `custom_status_emoji`  | `PATCH /api/me/profile`: custom emoji in the status                                                    |
 
 Perks are not a security boundary against other users, only a policy lever for the admin. Grants
 are admin-only endpoints with `granted_by` and `granted_at` recorded. The effective set is cached
 per user in each process and invalidated over Redis on a grant or revoke; a missed message is
 corrected within five minutes. `PERKS_DEFAULT=all` is the default because this is a friends
 server; set `PERKS_DEFAULT=none` (or a list) to restrict.
+
+## GIFs
+
+GIFs come from KLIPY, an outside service, and are off until an instance admin adds a key. Without a key
+no browser contacts KLIPY (except for GIFs sent before the key was removed).
+
+**The key is not a secret inside the instance.** KLIPY's integration rules want requests to come from
+each person's own browser, not through our server, and the key is part of the address of every
+request. `GET /api/gifs` therefore gives it to every signed-in person, and it is visible in their
+browser's developer tools. Someone who copies it can use up its hourly limit; it opens nothing in Harmony.
+Use it only for Harmony, and replace it at KLIPY if it is misused. It is never in a WebSocket
+frame, bots cannot read it, and only instance admins can change it.
+
+**What KLIPY sees.** Anyone who opens the picker sends KLIPY their IP address, what they search for,
+their browser's language and a `customer_id`. Anyone who merely has a chat with a GIF on screen loads
+the file from KLIPY, so it sees their IP address and that file, also if they never use the picker.
+Searches carry no cookies; files are ordinary image and video requests. Neither carries a referrer (the
+page sets the `same-origin` referrer policy), so KLIPY is not told this server's address. The `customer_id` is an HMAC of the user id with a random
+value kept in the database: the same for one person every time, and not traceable to a login or an id
+without that value. Harmony does not use KLIPY's share reports. A server that does not want this switches
+the GIFs module off; an instance leaves the key out, or sets `MODULES_DISABLED=gifs`.
+
+**What a message may point at.** A GIF is sent as data, so the server checks every address: `https`, one
+of three KLIPY media hosts, no port or credentials, and the right file ending. Anything else is
+`400`, and the client checks again before it loads a file. A crafted GIF cannot make other people's browsers
+contact a host of the sender's choosing. The title is text from KLIPY or from the sender: it is rendered as
+text only, and `<`, `>` and `@` are removed from the message text so it cannot mention anyone.
+
+**What the server does.** It never calls KLIPY and stores no media, so there is no SSRF surface and no
+change to `safeFetch`. The web client is served without a `Content-Security-Policy`, and the one in the desktop
+app covers only its bundled pages, so neither had to be opened for KLIPY. If a policy is added to the web
+client, it must allow `connect-src https://api.klipy.com` and `img-src` and `media-src` for the three media hosts.
 
 ## Custom CSS
 
@@ -604,4 +685,6 @@ The [agent hub](../agents.md) lets an AI agent act through a bot. What it adds t
 
 ### Agent control room (local daemon)
 
-`harmony-agentd` is a local process, not a server component: nothing new is exposed by Harmony. Its authority is the bot's, and the permission checks on Stop and Pause are the server's (`requiredPermission` on the panel buttons, enforced by `POST /api/interactions/actions`, which refuses bots). The daemon's unix socket is mode 600 in a mode-700 directory, so only the same user can send it events; it has no operation that returns the token. The token comes from `HARMONY_BOT_TOKEN_FILE` (refused unless only the owner can read it), so it need not appear in a Claude Code settings file. What the daemon posts is limited to tool names, relative paths and redacted one-line commands; file contents and edit text are not sent to it. Stop is a refusal of tool calls (`permissionDecision: "deny"`), never a `block` on `Stop` or `SubagentStop`. Steering notes are chat text that reaches the model as context: they are untrusted, attributed and capped, and they cannot approve anything. Details: [agents.md](../agents.md#control-room-threat-model).
+`harmony-agentd` is a local process, not a server component. Its authority is the bot's, and the permission checks on Approve, Deny, Stop, Pause and notes are the server's (`requiredPermission` on the panel buttons, enforced by `POST /api/interactions/actions`, which refuses bots). The daemon's unix socket is mode 600 in a mode-700 directory, so only the same user can send it events; it has no operation that returns the token. The token comes from `HARMONY_BOT_TOKEN_FILE` (refused unless only the owner can read it), so it need not appear in a Claude Code settings file. What the daemon posts is limited to what tool calls are for, relative paths, redacted commands and, only if the person chose so, prompts and the end of answers; file contents and edit text are not sent to it. Stop is a refusal of tool calls (`permissionDecision: "deny"`), never a `block` on `Stop` or `SubagentStop`. Steering notes are chat text that reaches the model as context: they are untrusted, attributed and capped, and they cannot approve anything. Whoever may approve can let Claude Code run a command on the computer of the person who connected it, so `manage_messages` in that channel is a strong permission; the Connect page says so. Details: [agents.md](../agents.md#control-room-threat-model).
+
+The **Connect Claude Code** page adds one public endpoint, `POST /api/agent-setup/redeem`. Its credential is a one-time code of 256 random bits, valid for 15 minutes, of which only the hash is kept (Redis). Only the owner of a bot can make a code, for a dashboard channel both can see, and a bot has one at a time. Redeeming is an atomic read and delete, so of two attempts one gets the token. It rotates the bot's token, so no token is stored to be handed out later. The pasted line also runs a script that Harmony itself serves under `/agent/`: a person who runs it trusts their Harmony server with their computer, as they do with the desktop app.

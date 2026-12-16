@@ -20,12 +20,14 @@
   --font-message: var(--font-ui);
 
   --font-size-ui: 0.875rem;
-  --font-size-message: 0.9375rem;
+  --font-size-message: 1.0625rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: var(--font-size-ui);
   --text-md: 0.9375rem;
   --text-lg: 1.0625rem;
+  --text-title: 1.25rem;
+  --text-channel: 1rem;
   --text-xl: 1.5rem;
   --leading-tight: 1.25;
   --leading-body: 1.5;
@@ -43,42 +45,50 @@
   --space-8: 32px;
   --space-12: 48px;
 
-  --radius-panel: 16px;
-  --radius-card: 12px;
-  --radius-control: 10px;
-  --radius-tile: 12px;
+  --radius-panel: 24px;
+  --radius-card: 16px;
+  --radius-control: 12px;
+  --radius-tile: 16px;
   --radius-inline: 6px;
   --radius-pill: 999px;
-  --radius-sheet: 20px;
+  --radius-sheet: 24px;
   /* Avatars: 50% is a circle, ~30% a squircle, 0 a square. */
   --avatar-shape: 30%;
   --radius-avatar: var(--avatar-shape);
 
-  --panel-gap: 8px;
+  --panel-gap: 12px;
   --tap-min: 36px;
   /* Minimum row height for list rows; only touch screens enforce one, so compact can be compact. */
   --tap-row: 0px;
-  --rail-width: 68px;
-  --tile-size: 44px;
-  --sidebar-width: 256px;
-  --member-width: 244px;
-  --header-height: 56px;
+  --rail-width: 72px;
+  --tile-size: 48px;
+  --sidebar-width: 272px;
+  --member-width: 248px;
+  --header-height: 68px;
   --drawer-width: min(352px, 90vw);
   --drawer-right-width: min(300px, 86vw);
   --sheet-inset: 8px;
   --content-width: 800px;
+  /* Messages and the composer share one centered column; flat panels use the full width. */
+  --chat-width: 784px;
+  --message-avatar: 44px;
+  /* A hairline that only shows where a theme draws strong borders. */
+  --panel-edge: color-mix(in srgb, var(--color-border) 45%, transparent);
 
   /* Density: unitless multiplier. Rows, message rhythm and padding derive from it. */
   --density: 1;
-  --row-height: calc(36px * var(--density));
-  --message-pad-y: calc(3px * var(--density));
-  --message-gap: calc(14px * var(--density));
+  --row-height: calc(44px * var(--density));
+  --message-pad-y: calc(6px * var(--density));
+  --message-gap: calc(12px * var(--density));
   --message-pad-x: var(--space-3);
   --list-pad: calc(var(--space-2) * var(--density));
 
   --duration-fast: 120ms;
-  --duration: 180ms;
+  --duration: 200ms;
+  --duration-slow: 280ms;
+  --duration-exit: 120ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
   --z-drawer: 20;
   --z-banner: 30;
@@ -301,11 +311,15 @@
 
 /* ---- Density ---- */
 :root[data-density='compact'] {
-  --density: 0.78;
+  --density: 0.75;
   --message-pad-x: var(--space-2);
+  --font-size-message: 0.9375rem;
+  --text-channel: var(--text-base);
+  --message-avatar: 40px;
+  --header-height: 56px;
 }
 :root[data-density='comfortable'] {
-  --density: 1.3;
+  --density: 1.15;
   --message-pad-x: var(--space-4);
 }
 
@@ -315,7 +329,15 @@
   --radius-panel: 0px;
   --radius-sheet: 0px;
   --sheet-inset: 0px;
+  --chat-width: 100%;
+  --panel-edge: transparent;
   --shadow-panel: none;
+}
+
+@media (max-width: 899.98px) {
+  :root {
+    --header-height: 60px;
+  }
 }
 
 @media (pointer: coarse) {

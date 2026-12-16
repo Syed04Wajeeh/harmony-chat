@@ -37,6 +37,39 @@ describe('PanelView', () => {
     expect(PanelView.safeParse(view).success).toBe(true);
   });
 
+  it('accepts an agent card and finds every button on it', () => {
+    const at = '2026-01-02T12:00:00.000Z';
+    const note = (id: string) => ({ id, label: 'Send', takesText: true, placeholder: 'A note' });
+    const agent = {
+      type: 'agent',
+      state: 'needs_you',
+      headline: 'Wants to run the tests',
+      project: 'shop',
+      startedAt: at,
+      requests: [{ title: 'Run the tests', at, buttons: [{ id: 'approve-1', label: 'Approve' }] }],
+      helpers: [
+        {
+          id: 'h-1',
+          name: 'Write tests',
+          state: 'working',
+          startedAt: at,
+          controls: [{ id: 'stop-1', label: 'Stop' }],
+          note: note('note-1'),
+        },
+      ],
+      controls: [{ id: 'stop', label: 'Stop' }],
+      note: note('note'),
+    };
+    const view = PanelView.parse({ blocks: [agent] });
+    expect(
+      viewButtons(view)
+        .map((button) => button.id)
+        .sort(),
+    ).toEqual(['approve-1', 'note', 'note-1', 'stop', 'stop-1']);
+    expect(PanelView.safeParse({ blocks: [{ ...agent, note: note('stop') }] }).success).toBe(false);
+    expect(PanelView.safeParse({ blocks: [{ ...agent, state: 'asleep' }] }).success).toBe(false);
+  });
+
   it('needs 1 to 24 blocks', () => {
     expect(PanelView.safeParse({ blocks: [] }).success).toBe(false);
     const many = Array.from({ length: 25 }, () => stat);

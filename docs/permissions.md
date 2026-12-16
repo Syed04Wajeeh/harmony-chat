@@ -43,25 +43,29 @@ see [below](#module-permissions)). **Channel** means an overwrite may allow or d
 others only make sense server-wide, and an overwrite naming them is rejected with
 `400 invalid_permission`.
 
-| Key                | Channel | Allows                                                                                                   |
-| ------------------ | ------- | -------------------------------------------------------------------------------------------------------- |
-| `view_channel`     | yes     | See the channel and read its history. Decides who is in `channel_members`.                               |
-| `send_messages`    | yes     | Send messages (REST and WebSocket) and show typing. Without it, typing pings are dropped silently.       |
-| `attach_files`     | yes     | Attach uploads to a message. `POST /api/uploads?channelId=` checks it early; sending always checks it.   |
-| `add_reactions`    | yes     | Add a reaction (removing your own needs nothing).                                                        |
-| `use_commands`     | yes     | Run slash commands.                                                                                      |
-| `mention_everyone` | yes     | Reserved: no mass mention exists yet, so nothing enforces it.                                            |
-| `manage_messages`  | yes     | Delete other people's messages and pin or unpin.                                                         |
-| `create_channels`  | no      | Create channels. Separate from `manage_channels` so members can create channels without editing others'. |
-| `manage_channels`  | yes     | Edit and archive any channel, and remove others from a private channel.                                  |
-| `manage_roles`     | yes     | Create, edit, reorder and delete roles below your own, assign them, and set channel overwrites.          |
-| `manage_guild`     | no      | Rename the server and change its icon; manage modules, bots and webhooks.                                |
-| `manage_emoji`     | no      | Upload, rename and delete the server's custom emoji (`custom-emoji` module).                             |
-| `create_invites`   | no      | Create invites.                                                                                          |
-| `kick_members`     | no      | Remove members who rank below you.                                                                       |
-| `manage_nicknames` | no      | Change other members' nicknames (they must rank below you).                                              |
-| `change_nickname`  | no      | Change your own nickname.                                                                                |
-| `administrator`    | no      | Everything, and channel overwrites do not apply.                                                         |
+| Key                | Channel | Allows                                                                                                               |
+| ------------------ | ------- | -------------------------------------------------------------------------------------------------------------------- |
+| `view_channel`     | yes     | See the channel and read its history. Decides who is in `channel_members`.                                           |
+| `send_messages`    | yes     | Send messages (REST and WebSocket) and show typing. Without it, typing pings are dropped silently.                   |
+| `attach_files`     | yes     | Attach uploads to a message and send GIFs. `POST /api/uploads?channelId=` checks it early; sending always checks it. |
+| `add_reactions`    | yes     | Add a reaction (removing your own needs nothing).                                                                    |
+| `use_commands`     | yes     | Run slash commands.                                                                                                  |
+| `mention_everyone` | yes     | Reserved: no mass mention exists yet, so nothing enforces it.                                                        |
+| `manage_messages`  | yes     | Delete other people's messages and pin or unpin.                                                                     |
+| `connect_voice`    | yes     | Join a voice channel (`view_channel` is needed too). @everyone has it, also on existing servers.                     |
+| `speak_voice`      | yes     | Be heard there. Without it people can join and listen. @everyone has it, also on existing servers.                   |
+| `share_video`      | yes     | Turn on a camera or share a screen; needs `speak_voice` too. @everyone has it, also on existing servers.             |
+| `moderate_voice`   | yes     | Mute people for everyone, end their video, move them, and take them out of voice; they must rank below.              |
+| `create_channels`  | no      | Create channels. Separate from `manage_channels` so members can create channels without editing others'.             |
+| `manage_channels`  | yes     | Edit and archive any channel, and remove others from a private channel.                                              |
+| `manage_roles`     | yes     | Create, edit, reorder and delete roles below your own, assign them, and set channel overwrites.                      |
+| `manage_guild`     | no      | Rename the server and change its icon; manage modules, bots and webhooks.                                            |
+| `manage_emoji`     | no      | Upload, rename and delete the server's custom emoji (`custom-emoji` module).                                         |
+| `create_invites`   | no      | Create invites.                                                                                                      |
+| `kick_members`     | no      | Remove members who rank below you.                                                                                   |
+| `manage_nicknames` | no      | Change other members' nicknames (they must rank below you).                                                          |
+| `change_nickname`  | no      | Change your own nickname.                                                                                            |
+| `administrator`    | no      | Everything, and channel overwrites do not apply.                                                                     |
 
 Deleting a server and transferring it are not keys: they belong to the owner (deleting also to
 instance admins), by design.
@@ -199,7 +203,7 @@ works again when it returns; overwrites may use module keys too. Modules check p
 `ctx.permissions.has / require / requireInChannel` (see [Modules](modules.md#permissions)).
 
 Shipped modules and their keys: `polls.create`, `polls.vote`, `pins.pin`. Reactions use the core
-`add_reactions`. All three module keys are in the default @everyone set, so behavior is unchanged
+`add_reactions` and GIFs the core `attach_files`. All three module keys are in the default @everyone set, so behavior is unchanged
 until an admin removes them. For pinning, `manage_messages` OR `pins.pin` is enough: moderators
 always can, and `pins.pin` lets a server open pinning to everyone (as it was) or close it.
 
@@ -209,10 +213,13 @@ always can, and `pins.pin` lets a server open pinning to everyone (as it was) or
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `view_channel`                        | `channel_members` (every channel route, history, subscribe, search, attachments, unread counts)                                                                 |
 | `send_messages`                       | `MessageService.send` (REST, WebSocket, bot messages), typing frames                                                                                            |
-| `attach_files`                        | `MessageService.send` when attachments are given; `POST /api/uploads?channelId=`                                                                                |
+| `attach_files`                        | `MessageService.send` when attachments are given; `POST /api/uploads?channelId=`; `POST /api/channels/:id/gifs`                                                 |
 | `add_reactions`                       | reactions module, adding only                                                                                                                                   |
 | `use_commands`                        | slash command invocation                                                                                                                                        |
 | `manage_messages`                     | `DELETE /api/messages/:id` for other people's messages; pins                                                                                                    |
+| `connect_voice`, `speak_voice`        | `VoiceService.rights`: before a pass is signed, and again for everyone in a call after any permission change and on the sweep ([voice.md](voice.md))            |
+| `share_video`                         | The same, together with the admin's switches for cameras and screen sharing; LiveKit refuses what the pass does not name                                        |
+| `moderate_voice`                      | `PATCH` and `DELETE /api/voice/channels/:id/members/:userId`; moving needs it in both channels, and the moved person must be allowed to join the target         |
 | `create_channels`                     | `POST /api/guilds/:id/channels`                                                                                                                                 |
 | `manage_channels`                     | `PATCH /api/channels/:id` and removing others from a private channel (the creator can always do both for their own channel; any channel member can add someone) |
 | `manage_roles`                        | role routes, member role changes, overwrite routes                                                                                                              |

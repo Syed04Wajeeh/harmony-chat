@@ -30,6 +30,16 @@ export const Button = z.object({
 });
 export type Button = z.infer<typeof Button>;
 
+/** The longest text a person can send with a `TextButton`. */
+export const MAX_ACTION_TEXT = 1000;
+
+/** A one-line text field: the button is pressed together with what the person typed. */
+export const TextButton = Button.omit({ confirm: true, style: true }).extend({
+  takesText: z.literal(true),
+  placeholder: z.string().min(1).max(60).optional(),
+});
+export type TextButton = z.infer<typeof TextButton>;
+
 const unique = (ids: readonly string[]) => new Set(ids).size === ids.length;
 
 /** Buttons on a bot message. */

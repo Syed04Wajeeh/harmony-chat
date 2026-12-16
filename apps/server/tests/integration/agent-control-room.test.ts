@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { Message, Panel } from '@harmony/shared';
+import type { AgentBlock, AgentRow, Message, Panel } from '@harmony/shared';
 import {
   api,
   createChannel,
@@ -178,8 +178,13 @@ describe('the agent control room end to end', () => {
         await sleep(60);
       }
     };
-    const panelTitled = (title: string) => async () =>
-      (await panels()).find((p) => p.view.title === title);
+    const card = async () => {
+      const panel = (await panels())[0];
+      const agent = panel?.view.blocks.find((b): b is AgentBlock => b.type === 'agent');
+      return panel && agent && { panel, agent };
+    };
+    const helper = async (name: string): Promise<AgentRow | undefined> =>
+      (await card())?.agent.helpers?.find((row) => row.name === name);
 
     // The first hook starts the daemon (detached) and hands it the event.
     const first = await runHook(ev({ hook_event_name: 'SessionStart', source: 'startup' }));
@@ -188,10 +193,9 @@ describe('the agent control room end to end', () => {
     console.info(cold);
     if (process.env.H3_LATENCY_FILE) appendFileSync(process.env.H3_LATENCY_FILE, `${cold}\n`);
     await runHook(ev({ hook_event_name: 'UserPromptSubmit', prompt: 'refactor everything' }));
-    const sessionPanel = await until(
-      panelTitled(`Claude Code: shop · ${sessionId.replaceAll('-', '').slice(0, 8)}`),
-    );
+    const { panel: sessionPanel, agent: started } = await until(card);
     expect(sessionPanel.key).toMatch(/^cc-/);
+    expect(started.project).toBe('shop');
 
     // Two parallel subagents, exactly as Claude Code reports them: the parent's Agent call first.
     const agentCalls = recorded.filter(
@@ -204,8 +208,8 @@ describe('the agent control room end to end', () => {
     await runHook(startOf(agents.a));
     await runHook(ev({ ...agentCalls[1], hook_event_name: 'PreToolUse' }));
     await runHook(startOf(agents.b));
-    const subA = await until(panelTitled('Subagent: List folder a'));
-    const subB = await until(panelTitled('Subagent: List folder b'));
+    await until(() => helper('List folder a'));
+    await until(() => helper('List folder b'));
 
     const ls = (id: string, command: string) =>
       ev({
@@ -214,23 +218,25 @@ describe('the agent control room end to end', () => {
         agent_type: 'general-purpose',
         tool_name: 'Bash',
         tool_use_id: `toolu_${tag()}`,
-        tool_input: { command, description: 'x' },
+        tool_input: { command, description: `List ${command.slice(3)}` },
       });
     expect((await runHook(ls(agents.a, 'ls ./a'))).stdout).toBe('');
     expect((await runHook(ls(agents.b, 'ls ./b'))).stdout).toBe('');
-    await until(async () => {
-      const p = await panelTitled('Subagent: List folder a')();
-      return p && JSON.stringify(p.view).includes('Bash: ls ./a');
+    const rowA = await until(async () => {
+      const row = await helper('List folder a');
+      return row?.doing === 'List ./a' && row;
     });
+    const rowB = await until(() => helper('List folder b'));
 
     // Buttons carry the permission; a member without it is refused by the server.
-    const buttons = subA.view.blocks.flatMap((b) => (b.type === 'actions' ? b.buttons : []));
-    expect(buttons.map((b) => b.id)).toEqual(['stop']);
-    expect(buttons[0]?.requiredPermission).toBe('manage_messages');
-    expect(buttons[0]?.confirm).toBeDefined();
+    const [stopA] = rowA.controls ?? [];
+    expect(stopA?.requiredPermission).toBe('manage_messages');
+    expect(stopA?.confirm).toBeDefined();
+    expect(stopA?.id).not.toBe(rowB.controls?.[0]?.id);
+    const stopHelper = { source: { panelId: sessionPanel.id }, actionId: stopA?.id };
     const refused = await asAlice('/api/interactions/actions', {
       method: 'POST',
-      body: { source: { panelId: subA.id }, actionId: 'stop' },
+      body: stopHelper,
     });
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({ code: 'missing_permission' });
@@ -239,13 +245,10 @@ describe('the agent control room end to end', () => {
     // The owner stops subagent A only.
     const stop = await asOwner('/api/interactions/actions', {
       method: 'POST',
-      body: { source: { panelId: subA.id }, actionId: 'stop' },
+      body: stopHelper,
     });
     expect(stop.status).toBe(202);
-    await until(async () => {
-      const p = await panelTitled('Subagent: List folder a')();
-      return p && JSON.stringify(p.view).includes('Requested by');
-    });
+    await until(async () => (await helper('List folder a'))?.state === 'stopping');
     const denied = decision((await runHook(ls(agents.a, 'ls ./a'))).stdout);
     expect(denied?.hookEventName).toBe('PreToolUse');
     expect(denied?.permissionDecision).toBe('deny');
@@ -308,22 +311,21 @@ describe('the agent control room end to end', () => {
       }),
     );
     await until(async () => {
-      const p = await panelTitled('Subagent: List folder b')();
-      return (
-        p && JSON.stringify(p.view).includes('Done') && JSON.stringify(p.view).includes('three.txt')
-      );
+      const row = await helper('List folder b');
+      return row?.state === 'done' && row.result?.includes('three.txt');
     });
     await runHook(ev({ hook_event_name: 'Stop', stop_hook_active: false }));
     await runHook(ev({ hook_event_name: 'SessionEnd', reason: 'other' }));
     const finalSession = await until(async () => {
-      const p = (await panels()).find((x) => x.key === sessionPanel.key);
-      return p && JSON.stringify(p.view).includes('"Ended"') ? p : undefined;
+      const now = await card();
+      return now?.agent.state === 'ended' && now.panel;
     });
+    // One session is one card, whatever it handed to helpers.
+    expect(await panels()).toHaveLength(1);
     const json = JSON.stringify(finalSession.view);
     expect(json).toContain('List folder a');
     expect(json).toContain('List folder b');
     expect(json).not.toContain(token);
-    expect(subB.key).toMatch(/^ag-/);
 
     // Only one daemon ran, it never saw the token outside its file, and it keeps no token in its log.
     const logs = spawnSync('ls', [stateDir], { encoding: 'utf8' }).stdout;

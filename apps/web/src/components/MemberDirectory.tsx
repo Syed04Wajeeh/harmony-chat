@@ -85,7 +85,8 @@ function DirectoryRow({ user, fetched }: { user: DirectoryUser; fetched?: Presen
   return (
     <li className="directory-row" data-offline={status === 'offline' || undefined}>
       <ProfilePopover userId={user.id}>
-        <button className="directory-person" aria-label={`Profile of ${user.displayName}`}>
+        <button className="directory-person">
+          <span className="sr-only">Profile of </span>
           <Avatar user={user} size={40} status={status} />
           <span className="directory-names">
             <span className="member-name">{user.displayName}</span>

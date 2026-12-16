@@ -62,3 +62,21 @@ export function formatBytes(bytes: number): string {
   }
   return `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
+
+/** How long something has been going on: "20 sec", "4 min", "3 h", "2 days". */
+export function formatAge(since: number, now: number): string {
+  const seconds = Math.max(0, Math.round((now - since) / 1000));
+  if (seconds < 60) return `${String(seconds)} sec`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${String(minutes)} min`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${String(hours)} h`;
+  const days = Math.round(hours / 24);
+  return `${String(days)} ${days === 1 ? 'day' : 'days'}`;
+}
+
+/** The same as a moment in the past; the first seconds are just now. */
+export function formatAgo(iso: string, now: number): string {
+  const since = Date.parse(iso);
+  return now - since < 10_000 ? 'just now' : `${formatAge(since, now)} ago`;
+}

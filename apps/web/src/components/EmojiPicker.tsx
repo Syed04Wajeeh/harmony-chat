@@ -1,5 +1,6 @@
 import * as Popover from '@radix-ui/react-popover';
 import { useState, type ReactNode } from 'react';
+import { keepNewFocus } from '../lib/focus.js';
 import { searchEmoji } from '../lib/emoji.js';
 import { useIsDesktop } from '../hooks/useMediaQuery.js';
 import { useProfiles } from '../store/profiles.js';
@@ -135,7 +136,12 @@ export function EmojiPickerButton({ onPick, label, className, children }: Button
         {children}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content className="popover emoji-popover" sideOffset={6} collisionPadding={12}>
+        <Popover.Content
+          className="popover emoji-popover"
+          sideOffset={6}
+          collisionPadding={12}
+          onCloseAutoFocus={keepNewFocus}
+        >
           <EmojiGrid onPick={pick} />
         </Popover.Content>
       </Popover.Portal>

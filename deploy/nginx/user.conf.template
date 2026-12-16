@@ -34,6 +34,32 @@ server {
         proxy_pass http://harmony_app;
     }
 
+    # Voice signalling (docs/voice.md). Only the join endpoint of the media server is reachable: its
+    # admin API stays inside the Docker network. The name is a variable so nginx starts, and answers
+    # 502 here, when voice is not installed. These headers replace the server-level ones, so neither
+    # the proxy secret nor anyone's identity reaches the media server: a signed join pass is the
+    # only credential it takes. The pass is in the URL, so requests are not logged.
+    location /livekit/rtc {
+        set $harmony_livekit livekit:7880;
+        rewrite ^/livekit(/.*)$ $1 break;
+        proxy_pass http://$harmony_livekit;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header X-Harmony-Proxy-Secret "";
+        proxy_set_header Cookie "";
+        proxy_set_header Tailscale-User-Login "";
+        proxy_set_header Tailscale-User-Name "";
+        proxy_set_header Tailscale-User-Profile-Pic "";
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+        access_log off;
+    }
+
+    location /livekit/ {
+        return 404;
+    }
+
     location / {
         proxy_pass http://harmony_app;
     }

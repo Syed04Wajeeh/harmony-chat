@@ -9,6 +9,7 @@ import { BehaviorPage } from './components/settings/BehaviorPage.js';
 import { ThemeEditorPage } from './components/settings/ThemeEditorPage.js';
 import { ThemesPage } from './components/settings/ThemesPage.js';
 import { BotDetailPage } from './components/settings/BotDetailPage.js';
+import { useVisualViewport } from './hooks/useVisualViewport.js';
 import { AppearanceEffects } from './components/AppearanceEffects.js';
 import { DesktopBridge } from './components/DesktopBridge.js';
 import { BotsPage } from './components/settings/BotsPage.js';
@@ -28,6 +29,7 @@ import { UserModulePage } from './components/settings/UserModulePage.js';
 import { UserSettingsLayout } from './components/settings/UserSettings.js';
 import { TitleBar } from './components/TitleBar.js';
 import { Shell } from './routes/Shell.js';
+import { VoiceAdminPage, VoiceSettingsPage } from './voice/index.js';
 
 type Boot = { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
 
@@ -80,6 +82,7 @@ function Bootstrap({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  useVisualViewport();
   return (
     <BrowserRouter>
       <TitleBar />
@@ -97,6 +100,8 @@ export function App() {
             <Route path="themes/:ref" element={<ThemeEditorPage />} />
             <Route path="advanced" element={<AdvancedAppearancePage />} />
             <Route path="behavior" element={<BehaviorPage />} />
+            <Route path="voice" element={<VoiceSettingsPage />} />
+            <Route path="voice-channels" element={<VoiceAdminPage />} />
             <Route path="desktop" element={<DesktopPage />} />
             <Route path="bots" element={<BotsPage />} />
             <Route path="bots/:botId" element={<BotDetailPage />} />

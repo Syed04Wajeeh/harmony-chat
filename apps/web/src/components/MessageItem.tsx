@@ -2,7 +2,8 @@ import { MAX_MESSAGE_LENGTH, isJumbo, type Message } from '@harmony/shared';
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useCoarsePointer } from '../hooks/useMediaQuery.js';
 import { memberColor, useCanDelete } from '../hooks/usePermission.js';
-import { roleColorStyle } from '../lib/roleColor.js';
+import { nameProps } from '../looks/names.js';
+import { useLook } from '../looks/useLook.js';
 import { useLongPress } from '../hooks/useLongPress.js';
 import { decodeMentions, encodeMentions } from '../lib/mentions.js';
 import { messageIdentity } from '../lib/identity.js';
@@ -25,6 +26,7 @@ import {
   MessageFooters,
   MessageToolbarSlots,
   useMessageActions,
+  useTextReplaced,
 } from '../modules/slots.js';
 
 interface Props {
@@ -128,6 +130,7 @@ function HoverToolbar({ message, mine }: { message: Message; mine: boolean }) {
   const { onReply, onStartEdit, onDelete, onCopy } = useMessageHandlers();
   const canDelete = useCanDelete(message);
   const actions = useMessageActions(message);
+  const textReplaced = useTextReplaced(message);
   return (
     <div className="message-toolbar" role="toolbar" aria-label="Message actions">
       <MessageToolbarSlots message={message} />
@@ -138,7 +141,7 @@ function HoverToolbar({ message, mine }: { message: Message; mine: boolean }) {
       >
         <ReplyIcon width={18} height={18} />
       </button>
-      {mine && (
+      {mine && !textReplaced && (
         <button
           className="icon-button icon-button-small"
           aria-label="Edit message"
@@ -192,6 +195,10 @@ export const MessageItem = memo(function MessageItem({
   const color = useApp((state) =>
     message.webhookId ? null : memberColor(state, guildId, message.author.id),
   );
+  const authorLook = useLook(message.author.id);
+  const look = message.webhookId ? null : authorLook;
+
+  const textReplaced = useTextReplaced(message);
 
   if (message.deleted) {
     return (
@@ -237,7 +244,7 @@ export const MessageItem = memo(function MessageItem({
                 className="avatar-button"
                 aria-label={`${identity.name}'s profile`}
               >
-                <Avatar user={identity.avatarUser} size={40} />
+                <Avatar user={identity.avatarUser} size="message" look={look} />
               </button>
             </ProfilePopover>
           )}
@@ -250,8 +257,7 @@ export const MessageItem = memo(function MessageItem({
                   type="button"
                   className="message-author"
                   data-harmony="message-author"
-                  data-role={color !== null || undefined}
-                  style={roleColorStyle(color)}
+                  {...nameProps(look, color)}
                 >
                   {identity.name}
                 </button>
@@ -271,7 +277,8 @@ export const MessageItem = memo(function MessageItem({
           {editing ? (
             <InlineEditor message={message} />
           ) : (
-            message.content && (
+            message.content &&
+            !textReplaced && (
               <div
                 className="message-content"
                 data-harmony="message-content"

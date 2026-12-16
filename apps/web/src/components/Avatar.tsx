@@ -1,4 +1,6 @@
-import type { PresenceStatus, User } from '@harmony/shared';
+import type { PresenceStatus, ProfileLook, User } from '@harmony/shared';
+import { Decoration } from '../looks/Decoration.js';
+import { useLook } from '../looks/useLook.js';
 
 const TONES = 7;
 
@@ -26,23 +28,36 @@ export function StatusDot({ status, className = '' }: { status: DotStatus; class
 
 interface AvatarProps {
   user: Pick<User, 'id' | 'displayName' | 'avatarUrl'>;
-  size?: number;
+  /** Pixels, or the size the density setting gives avatars beside messages. */
+  size?: number | 'message';
   status?: DotStatus;
+  /** What to wear instead of the person's own look; null for nothing. */
+  look?: ProfileLook | null;
 }
 
-export function Avatar({ user, size = 40, status }: AvatarProps) {
+const MESSAGE_SIZE = 'var(--message-avatar)';
+/** Below this many pixels a decoration is only clutter. */
+const DECORATED_FROM = 28;
+
+export function Avatar({ user, size = 40, status, look }: AvatarProps) {
+  const worn = useLook(user.id);
+  const decoration = (look === undefined ? worn : look)?.decoration;
+  const box =
+    size === 'message'
+      ? { width: MESSAGE_SIZE, height: MESSAGE_SIZE, fontSize: `calc(${MESSAGE_SIZE} * 0.4)` }
+      : { width: size, height: size, fontSize: size * 0.4 };
   return (
-    <span
-      className="avatar"
-      data-harmony="avatar"
-      style={{ width: size, height: size, fontSize: size * 0.4 }}
-    >
+    <span className="avatar" aria-hidden="true" data-harmony="avatar" style={box}>
       {user.avatarUrl ? (
-        <img src={user.avatarUrl} alt="" width={size} height={size} referrerPolicy="no-referrer" />
+        <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />
       ) : (
-        <span className={`avatar-fallback tone-${String(toneFor(user.id))}`}>
-          {initialsOf(user.displayName)}
-        </span>
+        <span
+          className={`avatar-fallback tone-${String(toneFor(user.id))}`}
+          data-initials={initialsOf(user.displayName)}
+        />
+      )}
+      {decoration && (size === 'message' || size >= DECORATED_FROM) && (
+        <Decoration id={decoration} />
       )}
       {status && <StatusDot status={status} className="avatar-status" />}
     </span>
@@ -60,9 +75,10 @@ export function GuildIcon({ guild, size = 44 }: GuildIconProps) {
       {guild.iconUrl ? (
         <img src={guild.iconUrl} alt="" width={size} height={size} />
       ) : (
-        <span className={`avatar-fallback tone-${String(toneFor(guild.id))}`}>
-          {initialsOf(guild.name)}
-        </span>
+        <span
+          className={`avatar-fallback tone-${String(toneFor(guild.id))}`}
+          data-initials={initialsOf(guild.name)}
+        />
       )}
     </span>
   );

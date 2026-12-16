@@ -1,10 +1,14 @@
 import type { UserStatus } from '@harmony/shared';
+import { useLinger } from '../hooks/useLinger.js';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { changeStatus } from '../store/actions.js';
 import { useApp } from '../store/store.js';
 import { Avatar, StatusDot } from './Avatar.js';
 import { SettingsIcon } from './Icons.js';
+import { nameProps } from '../looks/names.js';
+import { Nameplate } from '../looks/Nameplate.js';
+import { useLook } from '../looks/useLook.js';
 import { ownShownStatus } from '../lib/presence.js';
 import { useProfiles } from '../store/profiles.js';
 import { EmojiValue } from './Emoji.js';
@@ -29,7 +33,9 @@ export function UserPanel() {
   const me = useApp((state) => state.me);
   const live = useApp((state) => (state.me ? state.presence[state.me.id] : undefined));
   const summary = useProfiles((state) => (me ? state.summaries[me.id] : undefined));
+  const look = useLook(me?.id ?? '');
   const [editing, setEditing] = useState(false);
+  const statusDialog = useLinger(editing);
   if (!me) return null;
   const custom = summary?.statusEmoji || summary?.statusText;
   const current = STATUSES.find((status) => status.value === me.status);
@@ -38,13 +44,13 @@ export function UserPanel() {
   return (
     <div className="user-panel" data-harmony="user-panel">
       <Menu>
-        <MenuTrigger
-          className="user-panel-button"
-          aria-label={`Status: ${current?.label ?? ''}. Change status`}
-        >
-          <Avatar user={me} size={36} status={shown} />
+        <MenuTrigger className="user-panel-button">
+          {look?.nameplate && <Nameplate id={look.nameplate} />}
+          <Avatar user={me} size={40} status={shown} />
           <span className="user-panel-text">
-            <span className="user-panel-name">{me.displayName}</span>
+            <span className="user-panel-name" {...nameProps(look)}>
+              {me.displayName}
+            </span>
             <span className="user-panel-status">
               {custom ? (
                 <>
@@ -56,6 +62,7 @@ export function UserPanel() {
               )}
             </span>
           </span>
+          <span className="sr-only">{`Status: ${current?.label ?? ''}. Change status`}</span>
         </MenuTrigger>
         <MenuContent side="top" align="start">
           {STATUSES.map((status) => (
@@ -82,7 +89,7 @@ export function UserPanel() {
           {custom && <MenuItem onSelect={() => void clearCustomStatus()}>Clear status</MenuItem>}
         </MenuContent>
       </Menu>
-      {editing && <StatusDialog open={editing} onOpenChange={setEditing} />}
+      {statusDialog && <StatusDialog open={editing} onOpenChange={setEditing} />}
       <Link to="/settings/user" className="icon-button" aria-label="User settings">
         <SettingsIcon />
       </Link>

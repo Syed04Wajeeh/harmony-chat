@@ -2,7 +2,7 @@
 
 Harmony is built from a small core and a set of modules. The core is authentication, users, guilds,
 channels, messages, the realtime hub, presence, and the bot, webhook and command infrastructure.
-Everything else (reactions, pins, search, uploads, polls, a coin flip) is a module: a folder with
+Everything else (reactions, pins, search, uploads, polls, GIFs, a coin flip) is a module: a folder with
 one object that says what it adds. A module can add routes, WebSocket frames, slash commands, data
 on messages, database tables, per-server settings, and UI. A server's owner can switch optional
 modules off for that server, and an operator can switch any module off for the whole instance.
@@ -170,8 +170,8 @@ ctx.permissions.requireInChannel(user, channelId, 'create'): Promise<void>    //
   transaction on a cold server for a guild you have not touched yet; check first, then open it.
 
 The shipped modules use it as follows: `polls` checks `polls.create` and `polls.vote`, `pins`
-accepts `manage_messages` or `pins.pin`, `reactions` requires `add_reactions` to add, and `uploads`
-requires `attach_files` when `?channelId=` is given. Keys are stored as text on roles, so a role
+accepts `manage_messages` or `pins.pin`, `reactions` requires `add_reactions` to add, `uploads`
+requires `attach_files` when `?channelId=` is given, and `gifs` requires `attach_files` to send one. Keys are stored as text on roles, so a role
 keeps a module's keys while the module is switched off.
 
 ## Slash commands
@@ -199,14 +199,18 @@ interface WebModule {
   frames?: { type; schema; reduce(frame, store) }[];
   messageData?: Schema; // shape of message.modules[id]; invalid data is ignored
   messageAccessory?: Component; // under the message when message.modules[id] exists
+  messageDataReplacesText?: boolean; // the accessory stands for the text: hide it, and no editing
   messageFooter?: Component; // under every message (reactions)
   messageToolbar?: Component; // desktop hover toolbar
   messageSheet?: Component; // phone action sheet
   messageActions?: { id; icon; label; onSelect }[]; // "more" menu and action sheet
   composerActions?: { id; icon; label; onSelect(ctx) }[]; // ctx.openDialog(Dialog)
+  composerButton?: Component; // a button of its own in the message box; needs attach_files
   channelHeaderActions?: Component; // header buttons
   channelPanel?: { label; icon; Panel }; // a panel beside the messages, with its header toggle
-  guildSettingsPanel?: Component; // extra content in the module's card on Server settings, Modules
+  guildSettingsPanel?: Component; // extra content in the module's card on Server settings, Features
+  guildSettingsGate?: Component; // wraps that card, to hide it while the instance has no use for it
+  adminSettingsPanel?: { label; Panel }; // a page for instance admins, under Instance in User settings
   userSettingsPanel?: { label; Panel }; // a page in User settings
 }
 ```
@@ -216,7 +220,7 @@ The client loads each server's module state when you open it, and keeps it curre
 has loaded, modules are treated as on (the server default). Module frames reach the store through
 `routeModuleFrame`, which validates them with the module's schema and calls its reducer.
 
-Server settings, Modules lists every module with a switch and builds a settings form from the JSON
+Server settings, Features lists every module with a switch and builds a settings form from the JSON
 Schema: booleans, numbers, enums and strings. Anything else needs a `guildSettingsPanel`.
 
 ## Write a module in 15 minutes
@@ -252,7 +256,7 @@ export const coinflip = defineModule({
 **2. List it** in `apps/server/src/modules/index.ts`: one import and one entry in the array.
 
 **3. Run it.** Start the server. `/coinflip` shows up in the slash autocomplete of every server, and
-Server settings, Modules lists "Coin flip" with a switch. `MODULES_DISABLED=coinflip` removes it.
+Server settings, Features lists "Coin flip" with a switch. `MODULES_DISABLED=coinflip` removes it.
 
 **4. Test it** (`apps/server/tests/integration/modules.test.ts`, "built-in coin flip"): invoke the
 command through `POST /api/channels/:id/commands`, expect a message "... flipped heads." or "tails."
@@ -272,14 +276,15 @@ and after switching the module off in a server expect `404`.
 
 ## What the shipped modules own
 
-| Module      | Optional | Owns                                                                                                                        |
-| ----------- | -------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `uploads`   | no       | `POST /api/uploads`, `GET /api/attachments/...`, the orphan cleanup, the `UPLOAD_*` settings                                |
-| `reactions` | yes      | `PUT/DELETE /api/messages/:id/reactions/:emoji`, the rate limit, the `reaction.*` frames and events                         |
-| `pins`      | yes      | `PUT/DELETE /api/messages/:id/pin`, `GET /api/channels/:id/pins`                                                            |
-| `search`    | yes      | `GET /api/search`                                                                                                           |
-| `polls`     | yes      | `/poll`, `POST /api/channels/:id/polls`, `/api/polls/...`, three tables, `polls.updated`, the `allowMultipleChoice` setting |
-| `coinflip`  | yes      | `/coinflip`                                                                                                                 |
+| Module      | Optional | Owns                                                                                                                                                                                                        |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uploads`   | no       | `POST /api/uploads`, `GET /api/attachments/...`, the orphan cleanup, the `UPLOAD_*` settings                                                                                                                |
+| `reactions` | yes      | `PUT/DELETE /api/messages/:id/reactions/:emoji`, the rate limit, the `reaction.*` frames and events                                                                                                         |
+| `pins`      | yes      | `PUT/DELETE /api/messages/:id/pin`, `GET /api/channels/:id/pins`                                                                                                                                            |
+| `search`    | yes      | `GET /api/search`                                                                                                                                                                                           |
+| `polls`     | yes      | `/poll`, `POST /api/channels/:id/polls`, `/api/polls/...`, three tables, `polls.updated`, the `allowMultipleChoice` setting                                                                                 |
+| `gifs`      | yes      | `GET /api/gifs`, `PUT /api/admin/gifs`, `POST /api/channels/:id/gifs`, `/api/gifs/favorites`, three tables, `gifs.access_changed` and `gifs.favorites_changed`. Hidden everywhere until an admin adds a key |
+| `coinflip`  | yes      | `/coinflip`                                                                                                                                                                                                 |
 
 The tables and fields these features use that already existed (`message_reactions`, `messages.pinned_at`,
 `messages.search`, `attachments`, and the `reactions`, `pinnedAt` and `attachments` fields of a message)
@@ -287,3 +292,30 @@ stay in the core schema and payload: history, search and bot events read them, a
 have changed the live database and the protocol. The module owns the behavior, not the columns. When
 reactions are switched off in a server, existing reactions are kept and still returned; only writes are
 rejected and the UI is hidden.
+
+### GIFs
+
+`gifs` is the one module that does nothing until an instance admin sets it up. It needs a key for
+[KLIPY](https://klipy.com), which the admin adds in the app:
+
+1. Open User settings, then GIFs (under Instance).
+2. Follow the link to the [KLIPY keys page](https://partner.klipy.com/api-keys), make a key there and copy it.
+3. Paste it and press "Turn on GIFs". The key is checked with KLIPY first; "Check key" does only that.
+
+Everyone who is connected gets the GIF button at once. The key is stored in the database, so there is
+no environment variable and no restart. "Turn off GIFs" removes it: the button and the picker
+disappear, and GIFs already sent keep playing. A server's managers can also switch the module off
+for their server, like any other; messages then show the GIF's title as text.
+
+- **Nothing passes through Harmony.** Searches and files go from each person's browser straight to
+  KLIPY, as KLIPY's rules require. What that shows KLIPY, and who can see the key, is in the
+  [trust model](security/trust-model.md#gifs).
+- **A new key is a test key** that KLIPY limits to 100 requests an hour for the whole instance. The
+  picker therefore waits until you stop typing, and keeps answers in memory for 15 minutes. A page
+  of results, the category list and a key check are one request each; favorites and the GIFs in a
+  chat cost none. KLIPY turns a key into a production key on request, on the same page.
+- **A GIF message** carries KLIPY's addresses, unchanged, and the picture's size, so space is kept
+  before the file arrives. Its text is `GIF: <title>`, which is what replies, search, notifications
+  and bots see.
+- Sending a GIF costs one SQL statement more than sending text; text messages cost the same as
+  without the module (`gifs.test.ts`, `modules-hotpath.test.ts`).

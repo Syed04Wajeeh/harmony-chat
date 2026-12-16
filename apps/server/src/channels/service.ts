@@ -23,7 +23,7 @@ type ChannelRow = Selectable<Database['channels']>;
 interface SummaryRow {
   id: string;
   guild_id: string | null;
-  kind: 'text' | 'dm' | 'dashboard';
+  kind: Channel['kind'];
   name: string | null;
   topic: string | null;
   is_private: boolean;
@@ -80,6 +80,8 @@ export class ChannelService {
     private readonly events: EventBus,
     private readonly domain: DomainEvents,
     private readonly perms: PermissionService,
+    /** Throws while voice is off; voice channels cannot be made then. */
+    private readonly requireVoice: () => Promise<void> = () => Promise.resolve(),
   ) {}
 
   /** Loads a channel the actor belongs to: 404 if it does not exist, 403 if they are not a member. */
@@ -199,6 +201,7 @@ export class ChannelService {
    */
   async create(actor: Actor, guildId: string, body: CreateChannelBody): Promise<ChannelSummary> {
     await this.perms.require(actor, guildId, 'create_channels');
+    if (body.kind === 'voice') await this.requireVoice();
     const isPrivate = body.isPrivate ?? false;
     const { everyone } = await this.perms.requireAccess(guildId);
     let row: ChannelRow;
@@ -291,6 +294,10 @@ export class ChannelService {
     }
 
     const archivedChanged = (channel.archived_at === null) !== (updated.archived_at === null);
+    // Ends a call in an archived voice channel; nobody's permissions changed, only the channel.
+    if (archivedChanged && channel.kind === 'voice' && channel.guild_id) {
+      await this.perms.changed(channel.guild_id);
+    }
     const memberIds = await this.memberIds(channelId);
     const botIds = await this.botIds(channelId);
     await Promise.all(

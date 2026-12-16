@@ -329,6 +329,10 @@ export class BotService {
         'bots.event_types',
         'bots.created_at',
         'bots.last_used_at',
+        sql<string[]>`array(
+          select gm.guild_id::text from guild_members gm
+          where gm.user_id = bots.user_id order by gm.guild_id
+        )`.as('guild_ids'),
       ]);
   }
 
@@ -453,6 +457,7 @@ function toBot(row: {
   event_types: string[];
   created_at: Date;
   last_used_at: Date | null;
+  guild_ids: string[];
 }): Bot {
   return {
     id: row.id,
@@ -466,5 +471,6 @@ function toBot(row: {
     delivery: deliveryModes(row),
     createdAt: row.created_at.toISOString(),
     lastUsedAt: row.last_used_at?.toISOString() ?? null,
+    guildIds: row.guild_ids,
   };
 }

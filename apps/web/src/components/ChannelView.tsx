@@ -27,21 +27,25 @@ import { ChannelHeader } from './ChannelHeader.js';
 import { MessageContext, type MessageHandlers } from './chat-context.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
 import { Composer } from './Composer.js';
+import { ChatIcon, HashIcon } from './Icons.js';
 import { DashboardView } from './panels/DashboardView.js';
 import { PinnedPanels } from './panels/PinnedPanels.js';
+import { textReplacedBy } from '../modules/registry.js';
 import { ChannelPanels } from '../modules/slots.js';
 import { MessageList, type PendingMessage } from './MessageList.js';
 import { MessageSheet } from './MessageSheet.js';
 import { useSettings } from '../store/settings.js';
 import { ConfirmDialog } from './Overlay.js';
 import { TypingIndicator } from './TypingIndicator.js';
+import { VoiceRoomView } from '../voice/index.js';
 import type { Attachment } from '@harmony/shared';
 
 const NO_INTERACTIONS: readonly LocalInteraction[] = [];
 
-/** Dashboard channels show panels; every other channel is a message list. */
+/** Dashboard channels show panels and voice channels who is in them; the rest are messages. */
 export function ChannelView({ channelId }: { channelId: string }) {
   const kind = useApp((state) => state.channels[channelId]?.kind);
+  if (kind === 'voice') return <VoiceRoomView channelId={channelId} />;
   return kind === 'dashboard' ? (
     <DashboardView channelId={channelId} />
   ) : (
@@ -137,7 +141,7 @@ function TextChannelView({ channelId }: { channelId: string }) {
 
   const pending = useMemo<PendingMessage[]>(() => {
     if (!me) return [];
-    return (outbox ?? []).map((item) => {
+    const own = (outbox ?? []).map((item) => {
       const parent = item.replyToId ? messages.find((m) => m.id === item.replyToId) : undefined;
       return {
         item,
@@ -162,10 +166,19 @@ function TextChannelView({ channelId }: { channelId: string }) {
           reactions: [],
           attachments: [...item.attachments],
           mentions: [],
-        },
+        } satisfies Message,
       };
     });
-  }, [outbox, me, channelId, messages]);
+    // Grouped as they will be once sent, so nothing shifts when the server confirms them.
+    const rows = buildTimeline([...messages.slice(-1), ...own.map(({ message }) => message)], {
+      unreadFromId: null,
+      grouping,
+    });
+    const grouped = new Set(
+      rows.flatMap((row) => (row.kind === 'message' && row.grouped ? [row.key] : [])),
+    );
+    return own.map((entry) => ({ ...entry, grouped: grouped.has(entry.message.id) }));
+  }, [outbox, me, channelId, messages, grouping]);
 
   // Jump requests (search results, pins, reply quotes) once the target is rendered.
   useEffect(() => {
@@ -216,7 +229,9 @@ function TextChannelView({ channelId }: { channelId: string }) {
   );
 
   const editLast = useCallback(() => {
-    const own = [...messages].reverse().find((m) => !m.deleted && m.author.id === me?.id);
+    const own = [...messages]
+      .reverse()
+      .find((m) => !m.deleted && m.author.id === me?.id && !textReplacedBy(m));
     if (own) setEditingId(own.id);
   }, [messages, me?.id]);
 
@@ -263,19 +278,21 @@ function TextChannelView({ channelId }: { channelId: string }) {
             loaded={loaded}
             hasMore={hasMore}
             loadingOlder={loadingOlder}
+            meId={me.id}
             onLoadOlder={handleLoadOlder}
             onBottomChange={setAtBottom}
             onRetry={(item) => retryOutbox(channelId, item.nonce)}
             onDiscard={(item) => discardOutbox(channelId, item.nonce)}
             empty={
               <div className="empty-state">
+                {isDm ? <ChatIcon width={32} height={32} /> : <HashIcon width={32} height={32} />}
                 <h2>
                   {isDm ? `This is the start of your chat with ${label}` : `Welcome to ${label}`}
                 </h2>
                 <p>
                   {isDm
                     ? 'Say hello.'
-                    : (channel.topic ?? 'This is the start of the channel. Say hello.')}
+                    : (channel.topic ?? 'Nothing has been said here yet. Be the first.')}
                 </p>
               </div>
             }
@@ -292,7 +309,7 @@ function TextChannelView({ channelId }: { channelId: string }) {
             key={channelId}
             channelId={channelId}
             guildId={channel.guildId}
-            placeholder={isDm ? `Message ${label}` : `Message ${label}`}
+            placeholder={`Message ${label}`}
             replyTo={replyTo}
             replyToName={replyTo ? (nameOf(replyTo.author.id) ?? replyTo.author.displayName) : null}
             onCancelReply={() => setReplyTo(null)}

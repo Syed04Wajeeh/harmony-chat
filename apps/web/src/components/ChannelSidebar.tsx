@@ -1,11 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { api } from '../api/client.js';
+import { waitingCount } from '../lib/agents.js';
 import { channelPath, HOME } from '../lib/paths.js';
 import { attempt } from '../store/actions.js';
+import { loadPanels, panelsOf, usePanels } from '../store/panels.js';
 import { guildChannels, sortDms } from '../store/selectors.js';
 import { appStore, useApp } from '../store/store.js';
+import { useGlide } from '../hooks/useGlide.js';
+import { useNow } from '../hooks/useNow.js';
+import { useLinger } from '../hooks/useLinger.js';
+import { useIsDesktop } from '../hooks/useMediaQuery.js';
 import { useGuildAccess } from '../hooks/usePermission.js';
+import { VoiceBar, VoiceChannels } from '../voice/index.js';
 import { useCanManage } from './settings/ServerSettings.js';
 import { Avatar } from './Avatar.js';
 import { CreateChannelDialog } from './dialogs/CreateChannelDialog.js';
@@ -24,12 +31,15 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from './Menu.
 import { ConfirmDialog } from './Overlay.js';
 import { UserPanel } from './UserPanel.js';
 
+const SELECTED = '.channel-link[aria-current="page"]';
+
 interface Props {
   guildId: string | null;
   activeChannelId: string | null;
 }
 
 export function ChannelSidebar({ guildId, activeChannelId }: Props) {
+  const desktop = useIsDesktop();
   return (
     <aside
       className="channel-sidebar"
@@ -39,11 +49,27 @@ export function ChannelSidebar({ guildId, activeChannelId }: Props) {
       {guildId === HOME || guildId === null ? (
         <DmList activeChannelId={activeChannelId} />
       ) : (
-        <GuildChannels guildId={guildId} activeChannelId={activeChannelId} />
+        <GuildChannels key={guildId} guildId={guildId} activeChannelId={activeChannelId} />
       )}
+      {desktop && <VoiceBar variant="card" channelOnScreen={activeChannelId} />}
       <UserPanel />
     </aside>
   );
+}
+
+/** How many agents on a dashboard wait for someone. */
+function WaitingBadge({ channelId }: { channelId: string }) {
+  const panels = usePanels(panelsOf(channelId));
+  const now = useNow(30_000);
+  useEffect(() => {
+    if (!usePanels.getState().byChannel[channelId]) void loadPanels(channelId);
+  }, [channelId]);
+  const count = waitingCount(panels, now);
+  return count > 0 ? (
+    <span className="badge" aria-label={`${String(count)} waiting for you`}>
+      {count}
+    </span>
+  ) : null;
 }
 
 function Badge({ count }: { count: number }) {
@@ -89,12 +115,14 @@ export function DmItems({ activeChannelId }: { activeChannelId: string | null })
 }
 
 function DmList({ activeChannelId }: { activeChannelId: string | null }) {
+  const list = useRef<HTMLElement>(null);
+  useGlide(list, activeChannelId, SELECTED, '::after');
   return (
     <>
       <header className="sidebar-header">
         <h2>Direct messages</h2>
       </header>
-      <nav className="channel-scroll" aria-label="Direct messages">
+      <nav ref={list} className="channel-scroll" aria-label="Direct messages">
         <DmItems activeChannelId={activeChannelId} />
       </nav>
     </>
@@ -113,6 +141,9 @@ function GuildChannels({
   const meId = useApp((state) => state.me?.id);
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<'invite' | 'create' | 'leave' | null>(null);
+  const inviting = useLinger(dialog === 'invite');
+  const scroll = useRef<HTMLElement>(null);
+  useGlide(scroll, activeChannelId, SELECTED, '::after');
   const canManage = useCanManage(guildId);
   const access = useGuildAccess(guildId);
   if (!guild) return null;
@@ -178,7 +209,7 @@ function GuildChannels({
         </MenuContent>
       </Menu>
 
-      <nav className="channel-scroll" aria-label="Text channels">
+      <nav ref={scroll} className="channel-scroll" aria-label="Text channels">
         <div className="channel-group-header">
           <span>Text channels</span>
           {access.has('create_channels') && (
@@ -212,6 +243,7 @@ function GuildChannels({
             </li>
           ))}
         </ul>
+        <VoiceChannels guildId={guildId} activeChannelId={activeChannelId} />
         {dashboards.length > 0 && (
           <>
             <div className="channel-group-header">
@@ -228,6 +260,7 @@ function GuildChannels({
                   >
                     <DashboardIcon width={18} height={18} />
                     <span className="channel-name">{channel.name}</span>
+                    <WaitingBadge channelId={channel.id} />
                   </NavLink>
                 </li>
               ))}
@@ -236,11 +269,11 @@ function GuildChannels({
         )}
       </nav>
 
-      {dialog === 'invite' && (
+      {inviting && (
         <InviteDialog
           guildId={guildId}
           guildName={guild.name}
-          open
+          open={dialog === 'invite'}
           onOpenChange={(open) => !open && setDialog(null)}
         />
       )}

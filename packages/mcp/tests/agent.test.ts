@@ -334,11 +334,15 @@ describe('agent hub tools', () => {
     });
 
     it('makes room by deleting its own finished run panels when the channel is full', async () => {
-      await call(client, 'start_run', { title: 'Old' });
+      const old = await call(client, 'start_run', { title: 'Old' });
       await call(client, 'finish_run', { status: 'done' });
+      // The last write of the test before can arrive after its panels were cleared.
+      for (const id of fake.panels.keys()) {
+        if (!id.endsWith(String(old.data?.panelKey))) fake.panels.delete(id);
+      }
       fake.panelLimit = 1;
       const next = await call(client, 'start_run', { title: 'New' });
-      expect(next.isError).toBe(false);
+      expect(next.isError, next.text).toBe(false);
       expect(fake.panels.size).toBe(1);
       expect(PanelView.parse([...fake.panels.values()][0]?.view).title).toContain('New');
     });

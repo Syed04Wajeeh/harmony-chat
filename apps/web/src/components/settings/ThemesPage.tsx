@@ -2,7 +2,6 @@ import {
   MAX_CUSTOM_THEMES,
   PRESET_THEMES,
   THEME_MODES,
-  importTheme,
   type CustomTheme,
   type PresetTheme,
 } from '@harmony/shared';
@@ -11,6 +10,7 @@ import { useNavigate } from 'react-router';
 import { api } from '../../api/client.js';
 import { useMediaQuery } from '../../hooks/useMediaQuery.js';
 import { resolveTheme } from '../../lib/appearance.js';
+import { readSharedTheme } from '../../lib/themeMaker.js';
 import { attempt } from '../../store/actions.js';
 import { useSettings } from '../../store/settings.js';
 import { Modal } from '../Overlay.js';
@@ -46,7 +46,7 @@ function ThemeCard({
             type="button"
             className={selected ? 'button' : 'button button-primary'}
             aria-pressed={selected}
-            aria-label={`${selected ? 'Using' : 'Use'} ${theme.name}`}
+            aria-label={`${selected ? 'In use:' : 'Use'} ${theme.name}`}
             onClick={onApply}
           >
             {selected ? 'In use' : 'Use'}
@@ -78,6 +78,7 @@ export function ThemesPage() {
 
   const active = resolveTheme(appearance, { customThemes: themes, prefersDark, safeMode });
   const harmonyInUse = active.theme.builtin === true;
+  const full = themes.length >= MAX_CUSTOM_THEMES;
 
   function apply(theme: PresetTheme | CustomTheme) {
     // Choosing a Harmony theme by hand also pins the mode; the others bring their own.
@@ -90,9 +91,9 @@ export function ThemesPage() {
   }
 
   async function runImport() {
-    const result = importTheme(text);
+    const result = readSharedTheme(text);
     if (!result.ok) {
-      setError(result.error);
+      setError('That is not a theme. Copy the whole link or code and try again.');
       return;
     }
     const created = await attempt(api.createTheme(result.theme), 'Could not import the theme');
@@ -112,8 +113,48 @@ export function ThemesPage() {
         </p>
       )}
       <SettingsCard
-        title="Color mode"
-        description="Applies to the Harmony themes. Every other theme is either dark or light on its own."
+        title="Make your own"
+        description="Pick a look and a color. Harmony works out the rest and keeps it readable."
+      >
+        <div className="settings-toolbar">
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={full}
+            onClick={() => void navigate('/settings/user/themes/new')}
+          >
+            Make a theme
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={full}
+            onClick={() => setImporting(true)}
+          >
+            Add a shared theme
+          </button>
+        </div>
+        {full && <p className="field-hint">You have the most themes allowed. Delete one first.</p>}
+      </SettingsCard>
+      {themes.length > 0 && (
+        <SettingsCard title="My themes" description="Only you see these.">
+          <ul className="theme-grid">
+            {themes.map((theme) => (
+              <ThemeCard
+                key={theme.id}
+                theme={theme}
+                selected={active.theme.id === theme.id}
+                onApply={() => apply(theme)}
+                onCustomize={() => void navigate(`/settings/user/themes/${theme.id}`)}
+                customizeLabel="Edit"
+              />
+            ))}
+          </ul>
+        </SettingsCard>
+      )}
+      <SettingsCard
+        title="Dark or light"
+        description="For Harmony's own two themes. Every other theme is either dark or light."
       >
         <Segmented
           legend="Color mode"
@@ -126,8 +167,8 @@ export function ThemesPage() {
         />
       </SettingsCard>
       <SettingsCard
-        title="Presets"
-        description="Each one passes WCAG AA; High Contrast aims for AAA."
+        title="Ready-made"
+        description="Use one as it is, or start from it. High Contrast is the easiest to read."
       >
         <ul className="theme-grid">
           {PRESET_THEMES.map((preset) => (
@@ -141,51 +182,14 @@ export function ThemesPage() {
           ))}
         </ul>
       </SettingsCard>
-      <SettingsCard
-        title="My themes"
-        description={`${String(themes.length)} of ${String(MAX_CUSTOM_THEMES)} used. Only you see these.`}
-      >
-        {themes.length > 0 && (
-          <ul className="theme-grid">
-            {themes.map((theme) => (
-              <ThemeCard
-                key={theme.id}
-                theme={theme}
-                selected={active.theme.id === theme.id}
-                onApply={() => apply(theme)}
-                onCustomize={() => void navigate(`/settings/user/themes/${theme.id}`)}
-                customizeLabel="Edit"
-              />
-            ))}
-          </ul>
-        )}
-        <div className="settings-toolbar">
-          <button
-            type="button"
-            className="button"
-            disabled={themes.length >= MAX_CUSTOM_THEMES}
-            onClick={() => void navigate('/settings/user/themes/new?from=harmony-dark')}
-          >
-            New theme
-          </button>
-          <button
-            type="button"
-            className="button"
-            disabled={themes.length >= MAX_CUSTOM_THEMES}
-            onClick={() => setImporting(true)}
-          >
-            Import from text
-          </button>
-        </div>
-      </SettingsCard>
       <Modal
         open={importing}
         onOpenChange={(open) => {
           setImporting(open);
           if (!open) setError(null);
         }}
-        title="Import a theme"
-        description="Paste a theme string someone shared. It is checked the same way as a theme you build here."
+        title="Add a shared theme"
+        description="Paste the link or code someone gave you."
       >
         <form
           className="form"
@@ -195,7 +199,7 @@ export function ThemesPage() {
           }}
         >
           <label className="field">
-            <span>Theme string</span>
+            <span>Link or code</span>
             <textarea
               className="code-input"
               rows={6}
@@ -217,7 +221,7 @@ export function ThemesPage() {
               Cancel
             </button>
             <button className="button button-primary" disabled={!text.trim()}>
-              Import
+              Add theme
             </button>
           </div>
         </form>

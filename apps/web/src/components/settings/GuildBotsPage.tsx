@@ -1,11 +1,14 @@
 import type { Bot, DirectoryUser } from '@harmony/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { api } from '../../api/client.js';
 import { attempt, reportError } from '../../store/actions.js';
+import { useApp } from '../../store/store.js';
 import { Avatar } from '../Avatar.js';
+import { CreateBotDialog } from '../bots/CreateBotDialog.js';
 import { PlusIcon, TrashIcon } from '../Icons.js';
 import { ConfirmDialog, Modal } from '../Overlay.js';
+import { Skeleton } from '../Skeleton.js';
 import { SettingsCard, SettingsPage } from './SettingsLayout.js';
 
 function AddBotDialog({
@@ -13,11 +16,13 @@ function AddBotDialog({
   onOpenChange,
   inServer,
   onAdd,
+  onNew,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   inServer: ReadonlySet<string>;
   onAdd: (bot: Bot) => Promise<void>;
+  onNew: () => void;
 }) {
   const [bots, setBots] = useState<Bot[] | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -38,16 +43,13 @@ function AddBotDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Add a bot"
-      description="Choose one of your bots to add to this server."
+      description="Choose one of your bots, or make a new one."
     >
       {bots === null ? (
-        <p className="empty-note" role="status">
-          Loading…
-        </p>
+        <Skeleton />
       ) : available.length === 0 ? (
         <p className="empty-note">
-          {bots.length === 0 ? 'You have no bots yet. ' : 'All your bots are already here. '}
-          <Link to="/settings/user/bots">Manage your bots</Link>
+          {bots.length === 0 ? 'You have no bots yet.' : 'All your bots are already here.'}
         </p>
       ) : (
         <ul className="picker-list" aria-label="Your bots">
@@ -74,6 +76,11 @@ function AddBotDialog({
           ))}
         </ul>
       )}
+      <div className="modal-actions">
+        <button type="button" className="button" onClick={onNew}>
+          <PlusIcon width={18} height={18} /> New bot
+        </button>
+      </div>
     </Modal>
   );
 }
@@ -82,6 +89,8 @@ export function GuildBotsPage() {
   const { guildId = '' } = useParams();
   const [members, setMembers] = useState<DirectoryUser[] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const presence = useApp((state) => state.presence);
   const [removing, setRemoving] = useState<DirectoryUser | null>(null);
 
   const load = useCallback(
@@ -124,7 +133,7 @@ export function GuildBotsPage() {
     <SettingsPage title="Bots" back={`/settings/server/${guildId}`}>
       <SettingsCard
         title="Bots in this server"
-        description="Bots are members: they only see the channels they can access and need their own scopes. You can add bots you created."
+        description="Like any member, a bot sees the channels that are not private. You can add bots you made; ask someone else to add theirs."
       >
         <div className="settings-toolbar">
           <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
@@ -132,9 +141,7 @@ export function GuildBotsPage() {
           </button>
         </div>
         {members === null ? (
-          <p className="empty-note" role="status">
-            Loading…
-          </p>
+          <Skeleton />
         ) : bots.length === 0 ? (
           <p className="empty-note">No bots in this server yet.</p>
         ) : (
@@ -144,6 +151,9 @@ export function GuildBotsPage() {
                 <Avatar user={bot} size={40} />
                 <span className="settings-row-text">
                   <span className="settings-row-title">{bot.displayName}</span>
+                  <span className="settings-row-meta">
+                    {bot.id in presence ? 'Online' : 'Not connected'}
+                  </span>
                 </span>
                 <button
                   type="button"
@@ -163,6 +173,16 @@ export function GuildBotsPage() {
         onOpenChange={setAdding}
         inServer={new Set(bots.map((bot) => bot.id))}
         onAdd={add}
+        onNew={() => {
+          setAdding(false);
+          setCreating(true);
+        }}
+      />
+      <CreateBotDialog
+        open={creating}
+        onOpenChange={setCreating}
+        guildId={guildId}
+        onCreated={() => void load()}
       />
       <ConfirmDialog
         open={removing !== null}

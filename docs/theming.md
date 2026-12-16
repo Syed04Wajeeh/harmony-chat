@@ -37,8 +37,8 @@ Raw scales for the default theme. Warm, slightly olive neutrals, so the dark the
 
 | Token                                                                | Meaning                                                                                     |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `--color-bg-canvas`                                                  | The surface behind the floating panels; page background                                     |
-| `--color-bg-panel`                                                   | Panels and cards: rail, sidebar, chat, member list, dialogs, sheets                         |
+| `--color-bg-canvas`                                                  | The surface behind the panels, with the server rail on it; page background                  |
+| `--color-bg-panel`                                                   | Panels and cards: sidebar, chat, member list, dialogs, sheets                               |
 | `--color-bg-raised`                                                  | Things sitting on a panel: composer, settings cards, embeds, reactions, user card           |
 | `--color-bg-overlay`                                                 | Menus, popovers, tooltips, toasts, floating toolbar                                         |
 | `--color-bg-input`                                                   | Text fields                                                                                 |
@@ -73,41 +73,42 @@ Raw scales for the default theme. Warm, slightly olive neutrals, so the dark the
 
 ### Geometry, type and rhythm
 
-| Token                                                                                                    | Default                                                      | Meaning                                                    |
-| -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------- |
-| `--radius-panel`                                                                                         | 16px                                                         | Shell panels (0 in `flat`)                                 |
-| `--radius-card`                                                                                          | 12px                                                         | Settings cards, embeds, code blocks, menus, attachments    |
-| `--radius-control`                                                                                       | 10px                                                         | Buttons, inputs, rows                                      |
-| `--radius-tile`                                                                                          | 12px                                                         | Server tiles                                               |
-| `--radius-avatar` / `--avatar-shape`                                                                     | 30%                                                          | Avatars; 50% is a circle, 0 a square                       |
-| `--radius-inline`                                                                                        | 6px                                                          | Inline code, chips inside text                             |
-| `--radius-pill`                                                                                          | 999px                                                        | Capsules, badges, reactions                                |
-| `--radius-sheet`                                                                                         | 20px                                                         | Dialogs and bottom sheets (0 in `flat`)                    |
-| `--panel-gap`                                                                                            | 8px                                                          | Gap between floating panels (0 in `flat`)                  |
-| `--space-1..12`                                                                                          | 4 to 48px                                                    | Spacing scale                                              |
-| `--font-ui`, `--font-mono`                                                                               | Manrope Variable, JetBrains Mono Variable (system fallbacks) | Typefaces                                                  |
-| `--font-size-ui`, `--font-size-message`                                                                  | 14px, 15px                                                   | Base sizes for chrome and messages                         |
-| `--text-xs` to `--text-xl`, `--leading-*`, `--weight-*`                                                  |                                                              | Type scale                                                 |
-| `--density`                                                                                              | 1                                                            | Unitless multiplier; compact 0.78, cozy 1, comfortable 1.3 |
-| `--row-height`, `--message-pad-y`, `--message-gap`, `--list-pad`                                         | derived from `--density`                                     | Row and message rhythm                                     |
-| `--tap-min`, `--tap-row`                                                                                 | 36 / 0 (44 / 44 on touch)                                    | Control and row minimums; touch screens always get 44      |
-| `--rail-width`, `--tile-size`, `--sidebar-width`, `--member-width`, `--header-height`, `--content-width` |                                                              | Layout sizes                                               |
-| `--duration-fast`, `--duration`, `--ease`                                                                | 120ms, 180ms, ease-out                                       | Motion; `prefers-reduced-motion` collapses it              |
-| `--z-*`                                                                                                  |                                                              | Layers                                                     |
+| Token                                                                                                                                        | Default                                                      | Meaning                                                                                                                  |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `--radius-panel`                                                                                                                             | 24px                                                         | Shell panels (0 in `flat`)                                                                                               |
+| `--radius-card`                                                                                                                              | 16px                                                         | Settings cards, embeds, code blocks, menus, attachments                                                                  |
+| `--radius-control`                                                                                                                           | 12px                                                         | Buttons, inputs, rows                                                                                                    |
+| `--radius-tile`                                                                                                                              | 16px                                                         | Server tiles                                                                                                             |
+| `--radius-avatar` / `--avatar-shape`                                                                                                         | 30%                                                          | Avatars; 50% is a circle, 0 a square                                                                                     |
+| `--radius-inline`                                                                                                                            | 6px                                                          | Inline code, chips inside text                                                                                           |
+| `--radius-pill`                                                                                                                              | 999px                                                        | Capsules, badges, reactions                                                                                              |
+| `--radius-sheet`                                                                                                                             | 24px                                                         | Dialogs and bottom sheets (0 in `flat`)                                                                                  |
+| `--panel-gap`                                                                                                                                | 12px                                                         | Gap between floating panels (0 in `flat`)                                                                                |
+| `--panel-edge`                                                                                                                               | a faint `--color-border`                                     | Outline of the panels; only visible in themes with strong borders                                                        |
+| `--space-1..12`                                                                                                                              | 4 to 48px                                                    | Spacing scale                                                                                                            |
+| `--font-ui`, `--font-mono`                                                                                                                   | Manrope Variable, JetBrains Mono Variable (system fallbacks) | Typefaces                                                                                                                |
+| `--font-size-ui`, `--font-size-message`                                                                                                      | 14px, 17px (15px in compact)                                 | Base sizes for chrome and messages                                                                                       |
+| `--text-xs` to `--text-xl`, `--leading-*`, `--weight-*`                                                                                      |                                                              | Type scale                                                                                                               |
+| `--density`                                                                                                                                  | 1                                                            | Unitless multiplier; compact 0.75, cozy 1, comfortable 1.15                                                              |
+| `--row-height`, `--message-pad-y`, `--message-gap`, `--list-pad`                                                                             | derived from `--density`                                     | Row and message rhythm                                                                                                   |
+| `--tap-min`, `--tap-row`                                                                                                                     | 36 / 0 (44 / 44 on touch)                                    | Control and row minimums; touch screens always get 44                                                                    |
+| `--rail-width`, `--tile-size`, `--sidebar-width`, `--member-width`, `--header-height`, `--content-width`, `--chat-width`, `--message-avatar` |                                                              | Layout sizes                                                                                                             |
+| `--duration-fast`, `--duration`, `--duration-slow`, `--duration-exit`, `--ease`, `--ease-exit`                                               | 120, 200, 280 and 120ms; ease-out and ease-in                | Feedback, things that appear, drawers and sheets, things that leave. Rules in `motion.css`; Reduce motion collapses them |
+| `--z-*`                                                                                                                                      |                                                              | Layers                                                                                                                   |
 
 ## Switches on `<html>`
 
 `lib/appearance.ts` writes these from the user's settings (saved on the server, see below):
 
-| Attribute / property | Values                                                 | Effect                                                                               |
-| -------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| `data-theme`         | `dark`, `light`; absent follows `prefers-color-scheme` | Remaps the color tokens                                                              |
-| `data-density`       | `compact`, `cozy`, `comfortable`                       | Sets `--density`                                                                     |
-| `data-panels`        | `floating`, `flat`                                     | `flat` zeroes `--panel-gap`, `--radius-panel`, `--radius-sheet` and `--shadow-panel` |
-| `data-motion`        | `reduce`, `full`; absent follows the OS                | Overrides `prefers-reduced-motion`                                                   |
-| `data-avatars`       | `on`, `off`                                            | Hides avatars in the message list                                                    |
-| `style` font-size    | 87.5% to 125%                                          | Text scale (everything is sized in `rem`)                                            |
-| `--font-message`     | Manrope, Inter, Atkinson Hyperlegible, IBM Plex Sans   | Typeface of message text and the composer; all four are bundled                      |
+| Attribute / property | Values                                                 | Effect                                                                                                                     |
+| -------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `data-theme`         | `dark`, `light`; absent follows `prefers-color-scheme` | Remaps the color tokens                                                                                                    |
+| `data-density`       | `compact`, `cozy`, `comfortable`                       | Sets `--density`; compact also has smaller text, pictures and headers                                                      |
+| `data-panels`        | `floating`, `flat`                                     | `flat` zeroes `--panel-gap`, `--radius-panel`, `--radius-sheet` and `--shadow-panel`, and lets messages use the full width |
+| `data-motion`        | `reduce`, `full`; absent follows the OS                | Overrides `prefers-reduced-motion`                                                                                         |
+| `data-avatars`       | `on`, `off`                                            | Hides avatars in the message list                                                                                          |
+| `style` font-size    | 87.5% to 125%                                          | Text scale (everything is sized in `rem`)                                                                                  |
+| `--font-message`     | Manrope, Inter, Atkinson Hyperlegible, IBM Plex Sans   | Typeface of message text and the composer; all four are bundled                                                            |
 
 ## Themes are data
 
@@ -127,11 +128,18 @@ so components need no changes and the no-color-literal rule still holds for comp
 - **Custom themes** live in `user_themes` (20 per user) and are managed under Settings, Themes. A
   theme missing tokens falls back to its base's values. Validation (server and client) accepts
   colors as hex, `rgb()` or `hsl()` and radius lengths in fixed ranges, nothing else.
-- **Editor**: grouped color controls with hex text, an accent quick picker that re-derives the
-  accent family, radius sliders, a live preview built from the real chat components, and a contrast
-  checker (WCAG ratios, AA/AAA badges, "Auto-fix" nudges failing foregrounds to AA).
-- **Sharing**: Copy theme string gives compact JSON (`{"v":1,"name":...,"base":...,"tokens":{...}}`);
-  Import validates it exactly like a theme built in the editor.
+- **Editor**: pick a look, a color and three sliders (brightness, color, corners). `makeTheme` in
+  `apps/web/src/lib/themeMaker.ts` works out every token from those choices and keeps the checked
+  text pairs at WCAG AA. The choices are not stored: `readRecipe` recovers them from the saved
+  colors. While editing, the whole app wears the draft, as long as it passes the contrast checks;
+  nothing is saved until Save.
+- **Advanced** (in the editor): every color with hex text, corner sliders and the contrast checker
+  (WCAG ratios, AA/AAA badges, "Auto-fix" nudges failing foregrounds to AA). Themes tuned by hand
+  open here.
+- **Sharing**: a link (`/settings/user/themes/new#theme=...`, for people on the same instance; the
+  theme is in the fragment, so it is never sent to the server) or a code, which is compact JSON
+  (`{"v":1,"name":...,"base":...,"tokens":{...}}`). Both are validated exactly like a theme built
+  in the editor, and opening one saves nothing.
 
 ```ts
 import { applyAppearance, resolveTheme } from './lib/appearance';
@@ -150,7 +158,7 @@ applyAppearance(settings.appearance, { customThemes, guildAccent: guild.accentCo
 
 ### Custom CSS and hooks
 
-Settings, Advanced takes a stylesheet (20 KB, off by default) that is applied last, in
+Settings, Custom CSS takes a stylesheet (20 KB, off by default) that is applied last, in
 `<style id="user-custom-css">`, for that user only. It passes through `sanitizeCss` on the server
 and in the browser; the threat model is in `docs/security/trust-model.md`. Stable hooks that
 survive restyling of class names:

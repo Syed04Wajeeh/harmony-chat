@@ -2,6 +2,7 @@
 // Run inside the Playwright image: see the README's "Screenshots and icons" notes.
 import { chromium } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const svg = readFileSync(new URL('../public/icon.svg', import.meta.url), 'utf8');
 const bleed = svg.replace(/rx="112"/, 'rx="0"');
@@ -19,7 +20,7 @@ for (const [name, size, markup] of jobs) {
     `<style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${markup}`,
   );
   await page.screenshot({
-    path: new URL(`../public/${name}`, import.meta.url).pathname,
+    path: fileURLToPath(new URL(`../public/${name}`, import.meta.url)),
     omitBackground: true,
   });
   await page.close();

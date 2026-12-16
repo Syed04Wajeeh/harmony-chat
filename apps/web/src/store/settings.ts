@@ -7,6 +7,8 @@ import {
   type Behavior,
   type CustomTheme,
   type SettingsPatch,
+  type ThemeBase,
+  type ThemeTokens,
   type UserSettings,
 } from '@harmony/shared';
 import { api, ApiError } from '../api/client.js';
@@ -28,6 +30,9 @@ interface SettingsState {
   /** A settings frame from another device (or the echo of this one). */
   receive: (settings: UserSettings) => void;
   setThemes: (themes: CustomTheme[]) => void;
+  /** A theme being edited, shown by the whole app on this device until it is saved or left. */
+  preview: { base: ThemeBase; tokens: ThemeTokens } | null;
+  setPreview: (preview: SettingsState['preview']) => void;
 }
 
 /** Changes not yet confirmed by the server, folded into one request. */
@@ -54,6 +59,8 @@ export const useSettings = create<SettingsState>()((set) => ({
     set({ settings: mergeSettings(settings, pending) });
   },
   setThemes: (themes) => set({ themes }),
+  preview: null,
+  setPreview: (preview) => set({ preview }),
 }));
 
 // Before React re-renders, so timestamps drawn in the same pass already use the new clock.

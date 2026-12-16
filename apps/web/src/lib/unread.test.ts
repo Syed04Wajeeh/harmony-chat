@@ -69,7 +69,8 @@ describe('buildTimeline', () => {
 
   it('inserts day separators and breaks groups across days', () => {
     const items = buildTimeline(
-      [message('1', at('2026-10-21T23:59:00Z')), message('2', at('2026-10-22T00:01:00Z'))],
+      // Local times: days are split at the reader's midnight, not at UTC's.
+      [message('1', at('2026-10-21T23:59:00')), message('2', at('2026-10-22T00:01:00'))],
       { unreadFromId: null, now },
     );
     expect(items.filter((i) => i.kind === 'day')).toHaveLength(2);

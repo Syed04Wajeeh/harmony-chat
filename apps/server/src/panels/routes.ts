@@ -22,7 +22,7 @@ export const panelRoutes: FastifyPluginCallbackZod<{ panels: PanelService }> = (
       config: { scope: 'channels.read' },
       schema: { params: ChannelParams, response: { 200: ListPanelsResponse } },
     },
-    async (request) => ({ panels: await panels.list(request.user, request.params.id) }),
+    (request) => panels.list(request.user, request.params.id),
   );
 
   // The three bot routes below act as the bot that authenticated; the key is that bot's own.
