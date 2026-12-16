@@ -2,7 +2,7 @@
 
 All notable changes to Harmony are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Design decisions and measurements behind them are in [NOTES.md](NOTES.md).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-16
 
 ### Upgrading
 
@@ -92,4 +92,5 @@ Run `scripts/deploy.sh`. Back up Postgres first: migrations 0018 to 0025 run on 
 
 0.2.1, 0.2.0 and 0.1.0 are described on the [Releases page](https://github.com/Syed04Wajeeh/harmony-chat/releases).
 
+[0.4.0]: https://github.com/Syed04Wajeeh/harmony-chat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Syed04Wajeeh/harmony-chat/compare/v0.2.1...v0.3.0
